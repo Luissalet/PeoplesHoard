@@ -17,7 +17,7 @@ The app works on its own and exposes the same data to an assistant through MCP. 
 - Person page with a conversation brief (facts, up to five recent contacts, open reminders and commitments), an editable header (name, nickname, circles, birthday, location and contact cadence), summary and notes saved on blur, editable facts and aliases (WhatsApp name, e-mail and phone).
 - Special dates per person (such as anniversaries and saints’ days) next to the birthday. Yearly dates can omit the year. One-off dates need it.
 - Gift ideas per person with optional page and budget; a price or stock watcher can be requested from the product-watching app.
-- Archive a person or recover them from their page. **Buscar duplicados** suggests pairs by name similarity or shared e-mail or phone. A matching birthday can raise the score. You can merge the pair into one person, combining linked records, deduplicating repeated entries and filling empty profile fields, or delete a person from their page.
+- Archive a person or recover them from their page. **Buscar duplicados** suggests pairs by name similarity or shared e-mail or phone. A matching birthday can raise the score. You can delete a person from their page or merge a pair. A merge combines linked records and fills empty profile fields. It removes duplicate aliases, special dates with the same label and date, and interactions that share a source reference.
 - **Prepárame** offers a written catch-up before seeing someone, with recent conversations, commitments, open reminders, upcoming dates and an opening question. It uses the family model through the hub and falls back to a plain outline.
 
 **Contexts**
@@ -33,7 +33,7 @@ The app works on its own and exposes the same data to an assistant through MCP. 
 
 **Commitments**
 - Who promised what to whom and by when, in both directions (`i_owe`, `owed_to_me`), with status (open, done, dropped) and source. Filters, a review queue, a balance view of what you owe and are owed per person, and a section on every person page.
-- Add commitments manually or paste a mail or conversation for the family model to extract proposals. Proposals from pasted text go to review with a supporting quote. The app can also import from meeting minutes, ingest firm commitments supplied by the requirements app and process chat batches supplied by Faustus. Ambiguous assignments go to review.
+- Add commitments manually or paste a mail or conversation for the family model to extract proposals. Proposals from pasted text go to review with a supporting quote. The app can also import from meeting minutes, ingest firm commitments supplied by the requirements app and process chat batches supplied by Faustus. For WhatsApp, the app only processes messages already read and supplied by the caller. Ambiguous assignments go to review.
 - Spoken days ("el viernes", "en dos semanas", "15 de octubre") become dates only when unambiguous; otherwise the words are kept and nothing is guessed.
 
 **Agenda and reminders**
@@ -55,7 +55,7 @@ The app works on its own and exposes the same data to an assistant through MCP. 
 
 ## Run it
 
-Requires Node.js 22.13 or later with built-in `node:sqlite` and FTS5. The standard setup runs directly with Node.js.
+Requires Node.js 22.13 or later with built-in `node:sqlite` and FTS5. The standard setup runs without Docker.
 
 ```sh
 npm install

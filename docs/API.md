@@ -31,9 +31,11 @@ Context contains real people, commitments and gifts from the native API together
 
 ## Talos import
 
+The items use the `talos.commitment/1` format from Talos's `scribe_requirements`. Use the `commitments` array when called with `format: commitments`, or the `items` array from the plain format.
+
 `POST /api/commitments/import-talos` takes an array under `commitments` or `items`, plus an optional `meeting` object with `title`, `at` and `session_id`. The MCP tool `commitments_import_talos` takes the array under `commitments` and requires at least one entry. Both accept up to 500 items.
 
-Each item needs `kind: "commitment"`, `firm: true`, `text` and `source.ref`. The reference is used for deduplication. Rejection codes are `invalid`, `proposal`, `not_commitment`, `not_firm`, `no_text` and `no_source_ref`.
+Each item needs `kind: "commitment"`, `firm: true`, `text` and `source.ref`. The deduplication key is `talos:<source.ref>`. The importer trims the reference and limits it to 200 characters before building the key. Rejection codes are `invalid`, `proposal`, `not_commitment`, `not_firm`, `no_text` and `no_source_ref`.
 
 The response includes `status: "imported"`, counts for `received`, `imported`, `queued`, `duplicates` and `interactions`, the ID arrays `commitments` and `review`, and `rejected` entries with `item_id`, `kind`, `text`, `code` and `reason`. HTTP also returns `pending_review`.
 

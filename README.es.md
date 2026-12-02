@@ -17,7 +17,7 @@ La app funciona por sí sola y ofrece los mismos datos a un asistente por MCP. E
 - Ficha de la persona con un resumen para conversar (datos, hasta cinco contactos recientes, recordatorios y compromisos abiertos), cabecera editable (nombre, apodo, círculos, cumpleaños, lugar y cadencia de contacto), resumen y notas que se guardan al salir del campo, y datos y alias editables (nombre de WhatsApp, correo y teléfono).
 - Fechas especiales por persona (como aniversarios y santos) junto al cumpleaños. Las fechas anuales pueden omitir el año. Las fechas únicas lo requieren.
 - Ideas de regalo por persona con página y presupuesto opcionales; se puede pedir a la app de vigilancia de productos que vigile precio o stock.
-- Puedes archivar a una persona o recuperarla desde su ficha. **Buscar duplicados** sugiere pares por parecido de nombre o por correo o teléfono en común. La coincidencia de cumpleaños puede subir la puntuación. Puedes fusionar el par, combinando los registros asociados, eliminando los repetidos y completando los campos vacíos de la ficha, o borrar a una persona desde su ficha.
+- Puedes archivar a una persona o recuperarla desde su ficha. **Buscar duplicados** sugiere pares por parecido de nombre o por correo o teléfono en común. La coincidencia de cumpleaños puede subir la puntuación. Puedes borrar a una persona desde su ficha o fusionar un par. La fusión combina los registros asociados y completa los campos vacíos de la ficha. Elimina alias duplicados, fechas señaladas con la misma etiqueta y fecha, y contactos que comparten referencia de origen.
 - **Prepárame** ofrece un repaso escrito antes de ver a alguien, con conversaciones recientes, compromisos, recordatorios abiertos, fechas próximas y una pregunta para empezar. Usa el modelo de la familia a través del hub y ofrece un esquema si el modelo no está disponible.
 
 **Contextos**
@@ -33,7 +33,7 @@ La app funciona por sí sola y ofrece los mismos datos a un asistente por MCP. E
 
 **Compromisos**
 - Quién prometió qué a quién y para cuándo, en ambos sentidos (`i_owe`, `owed_to_me`), con estado (abierto, hecho, descartado) y origen. Filtros, cola de revisión, vista de balance de lo que debes y te deben por persona, y una sección en cada ficha.
-- Puedes añadir compromisos a mano o pegar un correo o una conversación para que el modelo de la familia extraiga propuestas. Las propuestas de texto pegado pasan por revisión con una cita que las respalda. La app también puede importar desde actas, incorporar compromisos firmes entregados por la app de requisitos y procesar lotes de chat que entrega Faustus. Las asignaciones dudosas pasan por revisión.
+- Puedes añadir compromisos a mano o pegar un correo o una conversación para que el modelo de la familia extraiga propuestas. Las propuestas de texto pegado pasan por revisión con una cita que las respalda. La app también puede importar desde actas, incorporar compromisos firmes entregados por la app de requisitos y procesar lotes de chat que entrega Faustus. Para WhatsApp, la app solo procesa los mensajes que el cliente ya ha leído y le entrega. Las asignaciones dudosas pasan por revisión.
 - Los días dichos de palabra («el viernes», «en dos semanas», «15 de octubre») se convierten en fecha solo si no hay ambigüedad; si no, se conservan las palabras y no se adivina nada.
 
 **Agenda y recordatorios**
@@ -55,7 +55,7 @@ La app funciona por sí sola y ofrece los mismos datos a un asistente por MCP. E
 
 ## Cómo se ejecuta
 
-Requiere Node.js 22.13 o posterior con `node:sqlite` y FTS5 integrados. La instalación habitual se ejecuta directamente con Node.js.
+Requiere Node.js 22.13 o posterior con `node:sqlite` y FTS5 integrados. La instalación habitual funciona sin Docker.
 
 ```sh
 npm install
