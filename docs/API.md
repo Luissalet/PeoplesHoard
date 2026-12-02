@@ -1,14 +1,41 @@
 # Native API and shared assistant
 
-The native API and MCP tool catalog are documented in `README.md`. The stdio bridge exposes 46 tools and proxies requests to the running app.
+The stdio bridge exposes the same 46 native tools as `GET /api/agent/tools`. To call a native tool over HTTP, send `{ "name": "...", "arguments": {} }` to `POST /api/agent/call` with the app's bearer token. The MCP catalogue can also include optional local skill tools and prompts.
 
-The shared assistant uses `/api/copilot/info`, `/api/copilot/panel.js`, `/api/copilot/launcher.js` and `/api/copilot/proxy`. Identity and credentials remain on the server; conversations, drafts and model requests live in Faustus, using the global LLM configured on Sparks.
+## REST routes
 
-Context contains real people, commitments and gifts from the native API together with complete unsaved form fields. Creation and missing objects do not invent references. Turn completion refreshes the current page without resetting typed drafts. Partial person edits preserve other fields changed by an agent. Summary and notes autosaves only acknowledge the text actually sent after a successful save; later edits and drafts after a failed response remain available.
+| Area | Routes |
+| --- | --- |
+| App status | `GET /api/health`, `GET /api/state` |
+| People and circles | `GET /api/people`, `POST /api/people`, `GET`, `PATCH` or `DELETE /api/people/:id`, `GET /api/circles`, `GET /api/resolve?name=` |
+| Duplicates and preparation | `GET /api/people/duplicates`, `POST /api/people/merge`, `GET /api/people/:id/brief`, `POST /api/people/:id/prepare` |
+| Aliases, facts and special dates | `POST /api/people/:id/aliases`, `/facts` or `/dates` under the same person path. Use `PATCH` or `DELETE` with `/api/aliases/:id`, `/api/facts/:id` or `/api/dates/:id`. |
+| Contact history | `POST /api/people/:id/interactions`, `PATCH` or `DELETE /api/interactions/:id`. See [history search](interaction-history.md) and [export](history-export.md). |
+| Reminders and agenda | `POST /api/reminders` or `POST /api/people/:id/reminders`, `PATCH` or `DELETE /api/reminders/:id`, `GET /api/upcoming`, `GET /api/dates/upcoming`, `GET /api/calendar.ics` |
+| Family agenda | `GET /api/family/agenda?from=&to=&sphere=` with the app's bearer token |
+| Commitments | `GET` or `POST /api/commitments`, `GET`, `PATCH` or `DELETE /api/commitments/:id`, `GET /api/commitments/digest`, `GET /api/commitments/review`, `POST /api/commitments/review/:id` |
+| Import commitments and meetings | `GET` or `POST /api/commitments/sync`, `POST /api/commitments/ingest`, `POST /api/commitments/extract`, `POST /api/commitments/from-messages`, `POST /api/commitments/import-talos`, `POST /api/meetings/from-minutes` |
+| Gifts | `GET /api/gifts`, `POST /api/people/:id/gifts`, `PATCH` or `DELETE /api/gifts/:id`, `POST /api/gifts/:id/watch` |
+| Settings, mail and notices | `GET` or `POST /api/settings`, `GET` or `POST /api/mail-sync`, `GET /api/nudges`, `POST /api/nudges/send` |
+| vCard and backups | `POST /api/people/import-vcard`, `POST /api/people/vcard`, `GET /api/people/:id/vcard`, `GET /api/export`, `POST /api/import` |
+
+## JSON backups
+
+`GET /api/export` includes people (including archived records), aliases, facts, interactions, reminders, up to 2,000 commitments, up to 1,000 gift ideas, special dates and contexts. Installation settings are stored separately. `POST /api/import` adds new people, skips aliases already in use and restores reminders as open.
+
+## Shared assistant
+
+The shared assistant uses `GET /api/copilot/info`, `GET /api/copilot/panel.js`, `GET /api/copilot/launcher.js` and `POST /api/copilot/proxy`. Identity and credentials remain on the server. Faustus stores conversations and drafts and handles model requests using the global LLM configured on Sparks.
+
+Context contains real people, commitments and gifts from the native API together with complete unsaved form fields. Creation and missing objects do not invent references. Turn completion refreshes the current page without resetting typed drafts. Partial person edits preserve other fields changed by an agent. Summary and notes autosaves only acknowledge the text actually sent after a successful save. Later edits and drafts after a failed response remain available.
 
 ## Talos import
 
-`POST /api/commitments/import-talos` (tool `commitments_import_talos`): body `{ commitments | items: [...], meeting?: { title, at, session_id } }` with the `talos.commitment/1` items from Talos's `scribe_requirements` (`format: commitments`). Response: `{ status, imported, queued, duplicates, commitments, rejected: [{ item_id, code, reason }], pending_review }`. Only `kind: commitment` with `firm: true` is accepted; rejection codes are `invalid`, `proposal`, `not_commitment`, `not_firm`, `no_text`, `no_source_ref`. Deduplication key: `talos:<source.ref>`. 400 when neither `commitments` nor `items` is a non-empty array.
+`POST /api/commitments/import-talos` takes an array under `commitments` or `items`, plus an optional `meeting` object with `title`, `at` and `session_id`. The MCP tool `commitments_import_talos` takes the array under `commitments` and requires at least one entry. Both accept up to 500 items.
+
+Each item needs `kind: "commitment"`, `firm: true`, `text` and `source.ref`. The reference is used for deduplication. Rejection codes are `invalid`, `proposal`, `not_commitment`, `not_firm`, `no_text` and `no_source_ref`.
+
+The response includes `status: "imported"`, counts for `received`, `imported`, `queued`, `duplicates` and `interactions`, the ID arrays `commitments` and `review`, and `rejected` entries with `item_id`, `kind`, `text`, `code` and `reason`. HTTP also returns `pending_review`.
 
 ## Contexts
 

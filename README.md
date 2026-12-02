@@ -8,53 +8,54 @@ Spanish version: [`README.es.md`](README.es.md).
 
 People's Hoard is a small web app (Express + React) that works as an address book with memory. For each person it keeps circles, nicknames and aliases, a birthday and special dates, free-form facts, a contact timeline, reminders, gift ideas and the commitments between you. It tells you whom you have neglected, what is due and what to say when you meet.
 
-The same data is exposed to an assistant through MCP. It is one app of the Hoard family and works on its own; with the family hub or Faustus running it can also read mail for last contacts, extract commitments from meetings and messages, and feed the daily digest. The interface is in Spanish.
+The app works on its own and exposes the same data to an assistant through MCP. The family hub adds mail sync, automatic imports from meeting minutes, model-assisted preparation and extraction, and the daily digest. Faustus can hand over batches of messages for processing. The interface is in Spanish.
 
 ## What it does
 
 **People**
 - Instant search that ignores accents and matches partial names, nicknames and aliases, with circle chips as a filter; cards show circles, "last contact 12 days ago" and a birthday-soon badge.
-- Person page: a live conversation brief (facts, five recent contacts, open reminders), editable header (name, nickname, circles, birthday, location, desired contact cadence), summary and notes that save on blur, an editable key/value fact list and aliases (WhatsApp name, e-mail, phone) so incoming messages resolve to the right person.
-- Special dates per person (anniversary, saint's day, one-off or yearly, with or without year) next to the birthday.
+- Person page with a conversation brief (facts, up to five recent contacts, open reminders and commitments), an editable header (name, nickname, circles, birthday, location and contact cadence), summary and notes saved on blur, editable facts and aliases (WhatsApp name, e-mail and phone).
+- Special dates per person (such as anniversaries and saints’ days) next to the birthday. Yearly dates can omit the year. One-off dates need it.
 - Gift ideas per person with optional page and budget; a price or stock watcher can be requested from the product-watching app.
-- Merge duplicates (the kept person also receives what it lacked) and delete, and **Buscar duplicados** to find likely pairs by name similarity, same e-mail or phone, or same birthday; it never merges on its own.
-- **Prepárame**: a written catch-up before seeing someone (what you talked about, what you owe each other, open reminders, upcoming dates, an opening question), written by the family model, or a plain outline when none is available.
+- Archive a person or recover them from their page. **Buscar duplicados** suggests pairs by name similarity or shared e-mail or phone. A matching birthday can raise the score. You can merge the pair into one person, combining linked records, deduplicating repeated entries and filling empty profile fields, or delete a person from their page.
+- **Prepárame** offers a written catch-up before seeing someone, with recent conversations, commitments, open reminders, upcoming dates and an opening question. It uses the family model through the hub and falls back to a plain outline.
 
 **Contexts**
 - One living card per person or per group (the house, the team, the people from the course): gift ideas and wishes, plans with a day, pending and promised things, tastes and places, each with an optional page, budget and day.
-- **Apuntar algo** captures in one line: the text plus the type and, if wanted, the context and the day. A capture with no person and no context lands in «Sin asignar», so nothing is lost and it can be filed later. The same open item is not saved twice.
-- A plan or a pending thing with a day comes back in the daily digest from a set number of days before (21 by default, per item), shows on the family agenda and in the `.ics` export, and appears under **Lo que se acerca** with the days left.
-- **Espero respuesta** marks the day a reply is owed, so the digest can say «sin contestar a…» and how long; **Ya he contestado** clears it.
-- The card of a person also shows their next birthday and special dates, the open commitments both ways and how long since the last contact; merging two people keeps both cards' items in the kept one.
+- **Apuntar algo** captures the text, type and optional context and date. A capture without a person or context goes to **Sin asignar**. Repeating the same open item in the same context does not create a duplicate.
+- An open item with a date can reach the daily digest from its reminder window (21 days by default, adjustable for each item). **Lo que se acerca** shows upcoming items and the days left. Dated plans and pending items also appear in the family agenda and `.ics` export.
+- **Espero respuesta** records the day you start waiting for a reply. The card and daily digest show how long you have been waiting. **Ya he contestado** clears it.
+- A person's context also shows their next birthday and special dates, open commitments in both directions and the time since the last contact. Merging people brings both contexts' items into the retained person's context.
 
 **Contact history**
-- A timeline per person with channel, summary and an optional date and time; adding an older conversation never moves the last-contact date backwards.
-- **Consultar historial** searches the whole recorded history (accent-insensitive, by person, channel, day and archived people, with exact totals) and **Descargar historial** exports every match as JSON or CSV. See [`docs/interaction-history.md`](docs/interaction-history.md) and [`docs/history-export.md`](docs/history-export.md).
+- A timeline per person with channel, summary and optional date and time. You can delete entries from the timeline or edit them through the REST API. Adding an older conversation does not move the last-contact date backwards.
+- **Consultar historial** searches all recorded interactions by accent-insensitive text, person, channel and date range, with an option to include archived people and an exact count. **Descargar historial** exports every match as JSON or CSV. See [`docs/interaction-history.md`](docs/interaction-history.md) and [`docs/history-export.md`](docs/history-export.md).
 
 **Commitments**
 - Who promised what to whom and by when, in both directions (`i_owe`, `owed_to_me`), with status (open, done, dropped) and source. Filters, a review queue, a balance view of what you owe and are owed per person, and a section on every person page.
-- Ways in: manual, from a pasted mail or conversation (the local model proposes, with the literal supporting quote, and everything goes to review), from meeting minutes, from a meeting analysis of the requirements app, and from batches of chat messages that Faustus hands over for chats the user enabled (this app never reads WhatsApp itself).
+- Add commitments manually or paste a mail or conversation for the family model to extract proposals. Proposals from pasted text go to review with a supporting quote. The app can also import from meeting minutes, ingest firm commitments supplied by the requirements app and process chat batches supplied by Faustus. Ambiguous assignments go to review.
 - Spoken days ("el viernes", "en dos semanas", "15 de octubre") become dates only when unambiguous; otherwise the words are kept and nothing is guessed.
 
 **Agenda and reminders**
-- Upcoming birthdays with age, reminders due, overdue and near commitments, and abandoned people (not contacted within their cadence) with a one-click "he hablado hoy".
-- Cooling contacts: people with at least two contacts and none for 90 days by default (adjustable).
+- Upcoming birthdays (with age when the birth year is known), special dates, due reminders, overdue and upcoming commitments, and contacts past their chosen cadence. **He hablado hoy** records a contact directly from the agenda.
+- Cooling contacts are active people without a set cadence, with at least two recorded interactions and no contact for 90 days by default. Change the threshold in **Ajustes**.
 - Reminders with a due date, optionally tied to a person.
-- **Descargar calendario** exports birthdays, special dates, reminders and dated commitments as an `.ics` file.
+- **Descargar calendario** exports birthdays, special dates, open reminders, dated open commitments and dated plans and pending items from contexts as an `.ics` file.
+- Agenda shows the digest notices and can send pending ones to the hub on demand.
 
 **Import, export and backup**
-- **Importar contactos** reads `.vcf` files (vCard 2.1, 3.0, 4.0), shows what would happen and imports on a click, only filling empty fields.
-- **Exportar contactos** downloads selected contacts as vCard 4.0.
-- JSON export and import for backups in Ajustes.
+- **Importar contactos** previews and imports `.vcf` files (vCard 2.1, 3.0 and 4.0). It matches by the app's UID, e-mail, phone or a unique exact name, fills empty profile fields and adds missing contact details.
+- **Exportar contactos** downloads selected contacts as vCard 4.0. You can also download a single card from the person's page.
+- **Ajustes** exports and imports a JSON copy of the address book, commitments, gifts, special dates and contexts. Import creates new person records and skips aliases that are already in use. See the [backup scope](docs/API.md#json-backups).
 
 **In the background**
-- Every hour, nudges go to the family daily digest: commitments due or overdue, reminders for today, birthdays and special dates a week ahead and on the day, and cooling relationships. Each is sent once.
-- Every 30 minutes the hub's mail is read for the e-mail aliases in the book to keep the last contact (date, channel and subject, never the body).
-- Optionally the last contact is updated from WhatsApp batches, one line per person and day, never message text.
+- An hourly pass sends pending notices to the family digest for due or overdue commitments, today's reminders, birthdays and special dates within a week and on the day, cooling contacts and contexts. Each notice key is recorded when the hub accepts it. A separate hourly pass sends saved gift ideas before each birthday (21 days by default). **Ajustes** controls the regular notices and the gift and cooling thresholds.
+- Every 30 minutes the app checks the hub's mail gateway for messages from active contacts' e-mail aliases. It records the date, channel and subject as contact history and skips bulk mail. It requests message metadata and leaves message bodies out of the timeline. **Ajustes** can turn sync off or run it on demand.
+- When Faustus supplies WhatsApp batches, the app records one contact entry per matched person and day by default without message text in the timeline. Change this in **Ajustes** or with `whatsapp_last_contact` in `/api/settings`. The app checks the hub for new meeting minutes every minute. `people_from_minutes` can log meetings for attendees already in the address book.
 
 ## Run it
 
-Requires Node.js 22.13 or later (built-in `node:sqlite` with FTS5). No native modules, no Docker.
+Requires Node.js 22.13 or later with built-in `node:sqlite` and FTS5. The standard setup runs directly with Node.js.
 
 ```sh
 npm install
@@ -62,25 +63,30 @@ npm run build
 npm start          # http://127.0.0.1:5182
 ```
 
-`npm run open` starts the server and opens the browser on Windows. `npm run dev` runs the API and Vite together. The server binds to `127.0.0.1`; if the port is busy it takes the next free one unless `PORT_STRICT=1`.
+`npm run open` starts the server and opens the browser on Windows. `npm run dev` runs the API and Vite together. The server binds to `127.0.0.1`. With `npm start`, it looks for a free port within 100 ports of the preferred one unless `PORT_STRICT=1`. For a custom API port with `npm run open` or `npm run dev`, use `PORT` with `PEOPLE_PORT` unset so the launcher can pass the selected port to the API.
 
 | Variable | Purpose |
 | --- | --- |
-| `PEOPLE_PORT` / `PORT` | Preferred port (default `5182`). |
-| `PORT_STRICT=1` | Do not fall back to another port. |
+| `PEOPLE_PORT` / `PORT` | Preferred API port (default `5182`). `PEOPLE_PORT` takes precedence. |
+| `PORT_STRICT=1` | Require the preferred port with `npm start`. |
+| `VITE_PORT` | Preferred dev UI port (default `5173`). |
+| `PEOPLE_API_PORT` | API proxy target port for standalone Vite (`npm run client`). `npm run dev` sets it automatically. |
 | `PEOPLE_DATA_DIR` | Data folder (default `./data`, gitignored). |
 | `PEOPLE_ALLOWED_HOSTS` | Extra host names accepted behind a tunnel, comma-separated, exact or `*.suffix`. |
 | `PEOPLE_MAIL_AUTO=0` | Turn off the periodic mail pass for last contact. |
 | `PEOPLE_COMMITMENTS_AUTO=0` | Turn off the background sweep that reads meeting minutes. |
-| `HOARD_HUB_URL` / `HOARD_EVENTS=0` | Where the family hub is (found automatically by default) and a switch to stop sending events. |
-| `PEOPLE_URL`, `PEOPLE_TOKEN_FILE` / `PEOPLE_TOKEN` | MCP bridge: app URL and bearer token location. |
+| `HOARD_HUB_URL` / `HOARD_EVENTS=0` | Override the discovered hub URL or turn off event emission. The fallback URL is `http://127.0.0.1:8810`. |
+| `HOARD_HUB_DATA_DIR` / `HOARD_LINK_DIR` | Override where the app looks for the hub URL file when `HOARD_HUB_URL` is unset. |
+| `PEOPLE_URL`, `PEOPLE_TOKEN_FILE` / `PEOPLE_TOKEN` | MCP bridge. Set the actual loopback HTTP URL if the app chose another port. Use the app's token file path or set the token directly. |
+| `HOARD_SKILLS=0` | Hide the MCP skill tools and prompts. |
 | `HOARD_COPILOT=0` | Disable the Faustus copilot button and routes. |
+| `PEOPLE_FAUSTUS_URL` / `HOARD_FAUSTUS_URL`, `HOARD_FAUSTUS_TOKEN` | Override the copilot backend URL and its optional token. The app-specific URL takes precedence. |
 
-Behind a private tunnel, list the host names in `PEOPLE_ALLOWED_HOSTS`; the browser then offers to install the app as a PWA.
+For PWA installation in a supported browser, use HTTPS through a private tunnel and add its hostname to `PEOPLE_ALLOWED_HOSTS`. Localhost and `127.0.0.1` also support the service worker. API requests still need the server.
 
 ## Connect an assistant (MCP)
 
-`server/mcp.js` is a stdio MCP server that proxies every call to the running app, so only one process opens the database. Keep the app running while the assistant works.
+`server/mcp.js` (`npm run mcp`) is a stdio MCP bridge to the running app. The app opens the database and serves the native tools. By default the bridge uses the preferred port and looks for `mcp-token` in `PEOPLE_DATA_DIR` or the repository's `data/` folder.
 
 ```json
 {
@@ -90,7 +96,7 @@ Behind a private tunnel, list the host names in `PEOPLE_ALLOWED_HOSTS`; the brow
 }
 ```
 
-`faustus-plugin.json` describes the app for Faustus. Tools by group (the full catalogue is at `GET /api/agent/tools`; REST routes are in [`docs/API.md`](docs/API.md)):
+`faustus-plugin.json` describes the app for Faustus. `GET /api/agent/tools` lists the 46 native tools and their schemas. `POST /api/agent/call` runs them with the app's bearer token. See [`docs/API.md`](docs/API.md) for REST routes.
 
 | Area | Tools |
 | --- | --- |
@@ -103,20 +109,20 @@ Behind a private tunnel, list the host names in `PEOPLE_ALLOWED_HOSTS`; the brow
 | Contexts | `context_list`, `context_get`, `context_create`, `context_capture`, `context_item_add`, `context_item_update`, `context_item_remove`, `context_upcoming` |
 | vCard | `import_people_vcard`, `export_people_vcard` |
 
-Names are matched fuzzily; ambiguous names return candidates so the assistant can ask, since two people can share a first name. Destructive tools (merge, delete) ask first.
+Name lookups can return ranked candidates or report ambiguity. The tool instructions tell the assistant to confirm merge and delete with the user before calling the tools.
 
 ## Connection with Faustus and the Hoard family
 
-- **Copilot**: every page has a floating Faustus button that opens the assistant in a side panel. The conversation lives in Faustus; this app relays it and tells the assistant the page, filters, the person on screen and the form being edited. After each turn the page reloads its data without losing what you typed, and edits save only the fields you changed.
-- **Hub**: events and the daily digest, the local model for catch-ups and commitment extraction, the mail gateway, meeting minutes from the recording app, product watchers, and the family agenda (`GET /api/family/agenda`: birthdays, follow-ups by cadence, open commitments with a day). Without the hub the app works as before and says so where it matters.
-- **Skills**: `faustus-plugin.json` names the family skills `personal-crm-follow-ups` and `hoard-meeting-prep`.
+- **Copilot**. The Faustus button opens the assistant in a side panel. Faustus keeps the conversation. The app relays it with the current page, filters, person and active editor. After a turn the app refreshes data and preserves typed drafts. Partial person edits send only changed fields.
+- **Hub**. The hub handles events, the daily digest, model requests for preparation and extraction, the mail gateway, meeting minutes and product watchers. The family agenda (`GET /api/family/agenda`) includes birthdays, special dates, open reminders, cadence follow-ups, dated open commitments and dated context plans and pending items. Core address-book features work without the hub.
+- **Skills**. `faustus-plugin.json` names `personal-crm-follow-ups` and `hoard-meeting-prep`. If the bridge finds local copies alongside the app's token file, it also exposes `skills_list`, `skill_read` and `skill-<slug>` prompts.
 
 ## Data and security
 
-- `data/peoples-hoard.db`: SQLite in WAL mode with versioned migrations and a full-text index over names, aliases, notes and facts. `data/mcp-token`: a random token written at every start, never committed.
+- By default `data/peoples-hoard.db` is a SQLite database in WAL mode with versioned migrations and full-text indexing of names, nicknames, aliases, summaries, notes and facts. The app creates `mcp-token` in the same folder and reuses a valid token across restarts. The default `data/` folder is gitignored.
 - An alias (kind + value) resolves to exactly one person. E-mails and phone numbers are compared in normalised form.
-- Requests are accepted only from `localhost` / `127.0.0.1` hosts and origins (plus `PEOPLE_ALLOWED_HOSTS`); cross-site requests are rejected.
-- The only network calls go to the local hub. Birthdays are stored as `YYYY-MM-DD` or `--MM-DD` (year unknown), handling 29 February.
+- The server binds to loopback. The request guard checks hosts, origins and browser fetch metadata. It accepts loopback names and `PEOPLE_ALLOWED_HOSTS`, and permits normal top-level cross-site navigation and the recognised Faustus dock.
+- Birthdays are stored as `YYYY-MM-DD` or `--MM-DD` when the year is unknown. The agenda marks 29 February birthdays on 28 February in non-leap years. The `.ics` export uses 29 February for those birthdays.
 
 ## Project layout
 

@@ -8,53 +8,54 @@ English version: [`README.md`](README.md).
 
 People's Hoard es una pequeña aplicación web (Express + React) que funciona como una agenda con memoria. De cada persona guarda círculos, apodos y alias, cumpleaños y fechas especiales, datos libres, una línea de contactos, recordatorios, ideas de regalo y los compromisos entre vosotros. Te dice a quién has descuidado, qué vence y qué decir cuando os veáis.
 
-Los mismos datos se ofrecen a un asistente por MCP. Es una app de la familia Hoard y funciona sola; con el hub de la familia o Faustus en marcha también lee el correo para los últimos contactos, extrae compromisos de reuniones y mensajes y alimenta el resumen diario. La interfaz está en español.
+La app funciona por sí sola y ofrece los mismos datos a un asistente por MCP. El hub de la familia añade la sincronización de correo, la importación automática de actas, la preparación y extracción con el modelo y el resumen diario. Faustus puede entregar lotes de mensajes para procesarlos. La interfaz está en español.
 
 ## Qué hace
 
 **Personas**
 - Búsqueda instantánea sin acentos que encuentra nombres parciales, apodos y alias, con chips de círculo como filtro; las tarjetas muestran círculos, «último contacto hace 12 días» y una insignia de cumpleaños cercano.
-- Ficha de la persona: resumen vivo para conversar (datos, cinco contactos recientes, recordatorios abiertos), cabecera editable (nombre, apodo, círculos, cumpleaños, lugar, cadencia de contacto deseada), resumen y notas que se guardan al salir del campo, lista editable de datos clave/valor y alias (nombre de WhatsApp, correo, teléfono) para que los mensajes entrantes se asocien a la persona correcta.
-- Fechas especiales por persona (aniversario, santo, únicas o anuales, con o sin año) junto al cumpleaños.
+- Ficha de la persona con un resumen para conversar (datos, hasta cinco contactos recientes, recordatorios y compromisos abiertos), cabecera editable (nombre, apodo, círculos, cumpleaños, lugar y cadencia de contacto), resumen y notas que se guardan al salir del campo, y datos y alias editables (nombre de WhatsApp, correo y teléfono).
+- Fechas especiales por persona (como aniversarios y santos) junto al cumpleaños. Las fechas anuales pueden omitir el año. Las fechas únicas lo requieren.
 - Ideas de regalo por persona con página y presupuesto opcionales; se puede pedir a la app de vigilancia de productos que vigile precio o stock.
-- Fusionar duplicados (la persona que se conserva recibe también lo que le faltaba) y borrar, y **Buscar duplicados** para localizar pares probables por parecido de nombre, mismo correo o teléfono o mismo cumpleaños; nunca fusiona por su cuenta.
-- **Prepárame**: un repaso escrito antes de ver a alguien (de qué hablasteis, qué os debéis, recordatorios abiertos, fechas próximas, una pregunta para empezar), redactado por el modelo de la familia, o un esquema simple si no hay modelo.
+- Puedes archivar a una persona o recuperarla desde su ficha. **Buscar duplicados** sugiere pares por parecido de nombre o por correo o teléfono en común. La coincidencia de cumpleaños puede subir la puntuación. Puedes fusionar el par, combinando los registros asociados, eliminando los repetidos y completando los campos vacíos de la ficha, o borrar a una persona desde su ficha.
+- **Prepárame** ofrece un repaso escrito antes de ver a alguien, con conversaciones recientes, compromisos, recordatorios abiertos, fechas próximas y una pregunta para empezar. Usa el modelo de la familia a través del hub y ofrece un esquema si el modelo no está disponible.
 
 **Contextos**
 - Una ficha viva por persona o por grupo (la casa, el equipo, los del curso): ideas de regalo y lista de deseos, planes con fecha, pendientes y promesas, gustos y lugares, cada cosa con página, presupuesto y día opcionales.
-- **Apuntar algo** captura en una línea: el texto, el tipo y, si se quiere, el contexto y el día. Lo que se apunta sin persona y sin contexto cae en «Sin asignar», así no se pierde nada y se puede archivar después. Lo mismo abierto no se guarda dos veces.
-- Un plan o un pendiente con día vuelve en el resumen diario desde un número de días antes (21 por defecto, ajustable por elemento), sale en la agenda de la familia y en la exportación `.ics`, y aparece en **Lo que se acerca** con los días que quedan.
-- **Espero respuesta** apunta el día en que se debe una respuesta, para que el resumen diga «sin contestar a…» y cuánto hace; **Ya he contestado** lo quita.
-- La ficha de una persona muestra además su próximo cumpleaños y sus fechas señaladas, los compromisos abiertos en ambos sentidos y cuánto hace del último contacto; al fusionar dos personas, lo apuntado en ambas fichas queda en la que se conserva.
+- **Apuntar algo** guarda el texto, el tipo y, si quieres, el contexto y el día. Una captura sin persona ni contexto va a **Sin asignar**. Si repites un elemento abierto en el mismo contexto, se conserva una sola copia.
+- Un elemento abierto con fecha puede aparecer en el resumen diario desde que se abre su plazo de aviso (21 días por defecto, ajustable por elemento). **Lo que se acerca** muestra los elementos próximos y los días que quedan. Los planes y pendientes con fecha también salen en la agenda familiar y en el `.ics`.
+- **Espero respuesta** apunta el día en que empiezas a esperar una respuesta. La ficha y el resumen diario muestran cuánto llevas esperando. **Ya he contestado** lo quita.
+- El contexto de una persona muestra además su próximo cumpleaños y sus fechas señaladas, los compromisos abiertos en ambos sentidos y el tiempo desde el último contacto. Al fusionar personas, lo apuntado en ambos contextos queda en el de la persona que se conserva.
 
 **Historial de contactos**
-- Línea temporal por persona con canal, resumen y fecha y hora opcionales; añadir una conversación antigua nunca retrasa la fecha del último contacto.
-- **Consultar historial** busca en todo el historial registrado (sin acentos, por persona, canal, día y personas archivadas, con totales exactos) y **Descargar historial** exporta todas las coincidencias en JSON o CSV. Véanse [`docs/interaction-history.md`](docs/interaction-history.md) y [`docs/history-export.md`](docs/history-export.md).
+- Línea temporal por persona con canal, resumen y fecha y hora opcionales. Puedes borrar entradas desde la línea temporal o editarlas mediante la API REST. Añadir una conversación antigua nunca retrasa la fecha del último contacto.
+- **Consultar historial** busca todos los contactos registrados por texto sin acentos, persona, canal e intervalo de fechas, con la opción de incluir personas archivadas y un total exacto. **Descargar historial** exporta todas las coincidencias en JSON o CSV. Véanse [`docs/interaction-history.md`](docs/interaction-history.md) y [`docs/history-export.md`](docs/history-export.md).
 
 **Compromisos**
 - Quién prometió qué a quién y para cuándo, en ambos sentidos (`i_owe`, `owed_to_me`), con estado (abierto, hecho, descartado) y origen. Filtros, cola de revisión, vista de balance de lo que debes y te deben por persona, y una sección en cada ficha.
-- Formas de entrada: manual, desde un correo o conversación pegados (el modelo local propone con la cita literal que lo respalda y todo pasa por revisión), desde actas de reuniones, desde un análisis de reunión de la app de requisitos y desde lotes de mensajes de chat que entrega Faustus de los chats que el usuario habilitó (esta app nunca lee WhatsApp por sí misma).
+- Puedes añadir compromisos a mano o pegar un correo o una conversación para que el modelo de la familia extraiga propuestas. Las propuestas de texto pegado pasan por revisión con una cita que las respalda. La app también puede importar desde actas, incorporar compromisos firmes entregados por la app de requisitos y procesar lotes de chat que entrega Faustus. Las asignaciones dudosas pasan por revisión.
 - Los días dichos de palabra («el viernes», «en dos semanas», «15 de octubre») se convierten en fecha solo si no hay ambigüedad; si no, se conservan las palabras y no se adivina nada.
 
 **Agenda y recordatorios**
-- Próximos cumpleaños con edad, recordatorios vencidos, compromisos vencidos o cercanos y personas abandonadas (sin contacto dentro de su cadencia) con un «he hablado hoy» de un clic.
-- Contactos que se enfrían: personas con al menos dos contactos y ninguno en 90 días por defecto (ajustable).
+- Próximos cumpleaños (con edad si se conoce el año de nacimiento), fechas señaladas, recordatorios vencidos, compromisos vencidos o próximos y contactos que han superado su cadencia. **He hablado hoy** registra un contacto desde la agenda.
+- Los contactos que se enfrían son personas sin archivar ni cadencia propia, con al menos dos contactos registrados y ninguno en los últimos 90 días por defecto. El umbral se cambia en **Ajustes**.
 - Recordatorios con fecha, opcionalmente ligados a una persona.
-- **Descargar calendario** exporta cumpleaños, fechas especiales, recordatorios y compromisos con fecha en un archivo `.ics`.
+- **Descargar calendario** exporta en `.ics` los cumpleaños, fechas señaladas, recordatorios abiertos, compromisos abiertos con fecha y planes y pendientes con fecha de los contextos.
+- La agenda muestra los avisos del resumen y permite enviar al hub los pendientes en el momento.
 
 **Importar, exportar y copias**
-- **Importar contactos** lee archivos `.vcf` (vCard 2.1, 3.0, 4.0), muestra qué pasaría e importa con un clic, rellenando solo campos vacíos.
-- **Exportar contactos** descarga los contactos seleccionados en vCard 4.0.
-- Exportación e importación JSON para copias de seguridad en Ajustes.
+- **Importar contactos** previsualiza e importa archivos `.vcf` (vCard 2.1, 3.0 y 4.0). Busca coincidencias por identificador de la app, correo, teléfono o nombre exacto único. Rellena los campos vacíos de la ficha y añade los datos de contacto que faltan.
+- **Exportar contactos** descarga los contactos seleccionados en vCard 4.0. También puedes descargar uno desde la ficha de la persona.
+- **Ajustes** exporta e importa una copia JSON de la agenda, los compromisos, regalos, fechas señaladas y contextos. La importación crea fichas de persona nuevas y omite los alias que ya están en uso. Véase el [alcance de la copia](docs/API.md#json-backups).
 
 **En segundo plano**
-- Cada hora se envían avisos al resumen diario de la familia: compromisos vencidos o que vencen, recordatorios de hoy, cumpleaños y fechas especiales con una semana de antelación y el mismo día, y relaciones que se enfrían. Cada uno se envía una sola vez.
-- Cada 30 minutos se lee el correo del hub para los alias de correo de la agenda y se actualiza el último contacto (fecha, canal y asunto, nunca el cuerpo).
-- Opcionalmente, el último contacto se actualiza con lotes de WhatsApp, una línea por persona y día, nunca el texto de los mensajes.
+- Una pasada cada hora envía al resumen familiar los avisos pendientes sobre compromisos vencidos o que vencen hoy, recordatorios de hoy, cumpleaños y fechas señaladas durante la semana previa y el mismo día, relaciones que se enfrían y contextos. La clave de cada aviso queda registrada cuando lo acepta el hub. Otra pasada cada hora envía las ideas de regalo guardadas antes de cada cumpleaños (21 días por defecto). En **Ajustes** puedes gestionar los avisos habituales y los plazos de regalo y enfriamiento.
+- Cada 30 minutos, la app consulta la pasarela de correo del hub para buscar mensajes enviados desde los alias de correo de personas sin archivar. Anota en el historial la fecha, el canal y el asunto y omite el correo masivo. La consulta pide solo metadatos de los mensajes. En **Ajustes** se puede desactivar la sincronización o ejecutarla en el momento.
+- Cuando Faustus entrega lotes de WhatsApp, la app registra por defecto un contacto por persona identificada y día sin guardar el texto de los mensajes en el historial. Se configura en **Ajustes** o con `whatsapp_last_contact` en `/api/settings`. La app consulta cada minuto si hay actas nuevas en el hub. `people_from_minutes` puede anotar reuniones para asistentes que ya estén en la agenda.
 
 ## Cómo se ejecuta
 
-Requiere Node.js 22.13 o posterior (`node:sqlite` integrado con FTS5). Sin módulos nativos ni Docker.
+Requiere Node.js 22.13 o posterior con `node:sqlite` y FTS5 integrados. La instalación habitual se ejecuta directamente con Node.js.
 
 ```sh
 npm install
@@ -62,25 +63,30 @@ npm run build
 npm start          # http://127.0.0.1:5182
 ```
 
-`npm run open` arranca el servidor y abre el navegador en Windows. `npm run dev` ejecuta la API y Vite a la vez. El servidor escucha solo en `127.0.0.1`; si el puerto está ocupado toma el siguiente libre, salvo con `PORT_STRICT=1`.
+`npm run open` arranca el servidor y abre el navegador en Windows. `npm run dev` ejecuta la API y Vite a la vez. El servidor escucha en `127.0.0.1`. Con `npm start` busca un puerto libre hasta 100 puertos por encima del preferido, salvo con `PORT_STRICT=1`. Para elegir el puerto de API con `npm run open` o `npm run dev`, usa `PORT` sin definir `PEOPLE_PORT` para que el lanzador pueda pasar a la API el puerto seleccionado.
 
 | Variable | Para qué sirve |
 | --- | --- |
-| `PEOPLE_PORT` / `PORT` | Puerto preferido (por defecto `5182`). |
-| `PORT_STRICT=1` | No pasar a otro puerto. |
+| `PEOPLE_PORT` / `PORT` | Puerto preferido de la API (por defecto `5182`). `PEOPLE_PORT` tiene prioridad. |
+| `PORT_STRICT=1` | Exigir el puerto preferido con `npm start`. |
+| `VITE_PORT` | Puerto preferido de la interfaz de desarrollo (por defecto `5173`). |
+| `PEOPLE_API_PORT` | Puerto de la API para el proxy de Vite al arrancarlo por separado (`npm run client`). `npm run dev` lo configura automáticamente. |
 | `PEOPLE_DATA_DIR` | Carpeta de datos (por defecto `./data`, ignorada por git). |
 | `PEOPLE_ALLOWED_HOSTS` | Nombres de host extra aceptados tras un túnel, separados por comas, exactos o `*.sufijo`. |
 | `PEOPLE_MAIL_AUTO=0` | Desactivar la pasada periódica de correo para el último contacto. |
 | `PEOPLE_COMMITMENTS_AUTO=0` | Desactivar el barrido en segundo plano que lee actas de reuniones. |
-| `HOARD_HUB_URL` / `HOARD_EVENTS=0` | Dónde está el hub de la familia (se encuentra solo por defecto) e interruptor para dejar de enviar eventos. |
-| `PEOPLE_URL`, `PEOPLE_TOKEN_FILE` / `PEOPLE_TOKEN` | Puente MCP: URL de la app y ubicación del token. |
+| `HOARD_HUB_URL` / `HOARD_EVENTS=0` | Indicar la URL del hub o desactivar el envío de eventos. La URL de reserva es `http://127.0.0.1:8810`. |
+| `HOARD_HUB_DATA_DIR` / `HOARD_LINK_DIR` | Indicar dónde buscar el archivo con la URL del hub si no se ha definido `HOARD_HUB_URL`. |
+| `PEOPLE_URL`, `PEOPLE_TOKEN_FILE` / `PEOPLE_TOKEN` | Puente MCP. Indica la URL HTTP de bucle local si la app ha elegido otro puerto. Usa la ruta al archivo del token de la app o define el token directamente. |
+| `HOARD_SKILLS=0` | Ocultar las herramientas y los prompts de skills en MCP. |
 | `HOARD_COPILOT=0` | Desactivar el botón y las rutas del copiloto de Faustus. |
+| `PEOPLE_FAUSTUS_URL` / `HOARD_FAUSTUS_URL`, `HOARD_FAUSTUS_TOKEN` | Cambiar la URL del servidor del copiloto y su token opcional. La URL específica de la app tiene prioridad. |
 
-Tras un túnel privado, indica los nombres de host en `PEOPLE_ALLOWED_HOSTS`; el navegador ofrecerá entonces instalar la app como PWA.
+Para instalar la app como PWA en un navegador compatible, usa HTTPS en el túnel privado y añade su nombre de host a `PEOPLE_ALLOWED_HOSTS`. El service worker también funciona en localhost y `127.0.0.1`. Las peticiones de API siguen necesitando el servidor.
 
 ## Conectar un asistente (MCP)
 
-`server/mcp.js` es un servidor MCP por stdio que reenvía cada llamada a la app en marcha, de modo que solo un proceso abre la base de datos. Mantén la app abierta mientras trabaje el asistente.
+`server/mcp.js` (`npm run mcp`) es un puente MCP por stdio hacia la app en marcha. La app abre la base de datos y sirve las herramientas nativas. Por defecto, el puente usa el puerto preferido y busca `mcp-token` en `PEOPLE_DATA_DIR` o en la carpeta `data/` del repositorio.
 
 ```json
 {
@@ -90,7 +96,7 @@ Tras un túnel privado, indica los nombres de host en `PEOPLE_ALLOWED_HOSTS`; el
 }
 ```
 
-`faustus-plugin.json` describe la app para Faustus. Herramientas por grupos (el catálogo completo está en `GET /api/agent/tools`; las rutas REST, en [`docs/API.md`](docs/API.md)):
+`faustus-plugin.json` describe la app para Faustus. `GET /api/agent/tools` lista las 46 herramientas nativas y sus esquemas. `POST /api/agent/call` las ejecuta con el token de la app. Véase [`docs/API.md`](docs/API.md) para las rutas REST.
 
 | Área | Herramientas |
 | --- | --- |
@@ -103,20 +109,20 @@ Tras un túnel privado, indica los nombres de host en `PEOPLE_ALLOWED_HOSTS`; el
 | Contextos | `context_list`, `context_get`, `context_create`, `context_capture`, `context_item_add`, `context_item_update`, `context_item_remove`, `context_upcoming` |
 | vCard | `import_people_vcard`, `export_people_vcard` |
 
-Los nombres se resuelven de forma aproximada; si son ambiguos se devuelven candidatos para que el asistente pregunte, ya que dos personas pueden compartir nombre de pila. Las herramientas destructivas (fusionar, borrar) piden confirmación.
+Las búsquedas por nombre pueden devolver candidatos ordenados o señalar ambigüedad. Las instrucciones de las herramientas indican al asistente que confirme la fusión o el borrado con la persona antes de ejecutarlos.
 
 ## Conexión con Faustus y la familia Hoard
 
-- **Copiloto**: cada página tiene un botón flotante de Faustus que abre el asistente en un panel lateral. La conversación vive en Faustus; esta app la retransmite e informa al asistente de la página, los filtros, la persona en pantalla y el formulario que editas. Tras cada turno la página recarga sus datos sin perder lo escrito, y las ediciones guardan solo los campos que cambiaste.
-- **Hub**: eventos y resumen diario, modelo local para repasos y extracción de compromisos, pasarela de correo, actas de la app de grabación de reuniones, vigilantes de productos y agenda familiar (`GET /api/family/agenda`: cumpleaños, seguimientos según cadencia, compromisos abiertos con fecha). Sin el hub la app funciona igual y lo dice donde importa.
-- **Skills**: `faustus-plugin.json` nombra las skills familiares `personal-crm-follow-ups` y `hoard-meeting-prep`.
+- **Copiloto**. El botón de Faustus abre el asistente en un panel lateral. Faustus guarda la conversación y la app la retransmite junto con la página, los filtros, la persona y el editor activos. Tras cada turno, la app actualiza los datos y conserva los borradores. Las ediciones parciales de la persona solo envían los campos modificados.
+- **Hub**. Gestiona los eventos, el resumen diario, las peticiones al modelo para preparación y extracción, la pasarela de correo, las actas de reuniones y los vigilantes de productos. La agenda familiar (`GET /api/family/agenda`) incluye cumpleaños, fechas señaladas, recordatorios abiertos, seguimientos según cadencia, compromisos abiertos con fecha y planes y pendientes con fecha de los contextos. Las funciones principales de la agenda de contactos funcionan sin el hub.
+- **Skills**. `faustus-plugin.json` indica `personal-crm-follow-ups` y `hoard-meeting-prep`. Si el puente encuentra copias locales junto al archivo del token de la app, expone también `skills_list`, `skill_read` y los prompts `skill-<slug>`.
 
 ## Datos y seguridad
 
-- `data/peoples-hoard.db`: SQLite en modo WAL con migraciones versionadas e índice de texto completo sobre nombres, alias, notas y datos. `data/mcp-token`: token aleatorio que se escribe en cada arranque y nunca se sube a git.
+- Por defecto, `data/peoples-hoard.db` es una base SQLite en modo WAL con migraciones versionadas e índice de texto completo sobre nombres, apodos, alias, resúmenes, notas y datos. La app crea `mcp-token` en la misma carpeta y reutiliza un token válido entre arranques. Git ignora la carpeta `data/` por defecto.
 - Un alias (tipo + valor) pertenece a una sola persona. Los correos y teléfonos se comparan en forma normalizada.
-- Solo se aceptan peticiones de hosts y orígenes `localhost` / `127.0.0.1` (más `PEOPLE_ALLOWED_HOSTS`); las peticiones entre sitios se rechazan.
-- Las únicas llamadas de red van al hub local. Los cumpleaños se guardan como `YYYY-MM-DD` o `--MM-DD` (año desconocido), contemplando el 29 de febrero.
+- El servidor escucha en bucle local. El filtro de peticiones comprueba los hosts, los orígenes y los metadatos de navegación. Admite los nombres de bucle local y `PEOPLE_ALLOWED_HOSTS` y permite la navegación normal entre sitios en la ventana principal y el panel integrado de Faustus reconocido.
+- Los cumpleaños se guardan como `YYYY-MM-DD` o `--MM-DD` cuando se desconoce el año. La agenda muestra los cumpleaños del 29 de febrero el día 28 en años no bisiestos. El `.ics` usa el 29 de febrero para esos cumpleaños.
 
 ## Estructura del proyecto
 
