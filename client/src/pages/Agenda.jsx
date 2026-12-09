@@ -18,6 +18,43 @@ function sinceWords(days) {
 }
 import { useCopilotContext, useCopilotRefresh } from "../copilot-hooks.js";
 
+const DAILY_LABELS = {
+  reminder: "Recordatorio", commitment: "Compromiso", "context-item": "Contexto",
+  birthday: "Cumpleaños", date: "Fecha señalada", followup: "Seguimiento",
+};
+
+function DailyAgenda({ items, busy, onContact, onReminder, onCommitment }) {
+  return (
+    <Section title="Hoy" className="mb-4">
+      {items.length ? (
+        <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
+          {items.map((item) => {
+            const person = item.person_id ? `#/personas/${encodeURIComponent(item.person_id)}` : null;
+            const href = item.kind === "context-item" || item.kind === "commitment"
+              ? `#/abrir/${item.kind}/${encodeURIComponent(item.id)}` : person;
+            return (
+              <li key={`${item.kind}:${item.id}`} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13px]">
+                <div className="min-w-0 wrap-anywhere">
+                  {href ? <a href={href} className="btn-link font-semibold">{item.title}</a> : <span className="font-semibold">{item.title}</span>}
+                  <div className="help">
+                    {DAILY_LABELS[item.kind]}
+                    {item.direction && ` · ${DIRECTION_LABELS[item.direction]}`}
+                    {item.person_name && ` · ${item.person_name}`}
+                    {item.due && ` · ${dateLabel(item.due)}`}
+                  </div>
+                </div>
+                {item.kind === "reminder" && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onReminder(item.id)}>Hecho</button>}
+                {item.kind === "commitment" && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onCommitment(item.id)}>Cumplido</button>}
+                {item.kind === "followup" && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onContact(item.person_id)}>He hablado hoy</button>}
+              </li>
+            );
+          })}
+        </ul>
+      ) : <Empty text="Nada pendiente para hoy." />}
+    </Section>
+  );
+}
+
 export default function Agenda() {
   const { notify } = useApp();
   const [days, setDays] = useState(30);
@@ -101,6 +138,8 @@ export default function Agenda() {
         </div>
       }
     >
+      <DailyAgenda items={report.daily} busy={busy} onContact={talkedToday}
+        onReminder={completeReminder} onCommitment={finishCommitment} />
       {nudges && (
         <p className="help mb-4 flex flex-wrap items-center gap-x-2" data-testid="nudges-status">
           <span>Avisos al resumen diario del hub: {nudges.enabled ? `${nudges.items.length} hoy, ${nudges.pending} sin enviar` : "desactivados en Ajustes"}{nudges.last_run ? ` · último envío ${new Date(nudges.last_run.at).toLocaleString("es-ES")} (${NUDGE_STATUS[nudges.last_run.status] || nudges.last_run.status})` : ""}.</span>

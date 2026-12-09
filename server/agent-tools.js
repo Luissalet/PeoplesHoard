@@ -183,7 +183,7 @@ export const TOOLS = [
 
   tool(
     "upcoming",
-    "Birthdays, reminders due and people not contacted lately, next N days.\nLook ahead N days (default 30): birthdays with age, reminders due, commitments overdue or due and people you have not contacted within their desired cadence, with a one-line summary.\nSinónimos: cumpleaños, felicitar, hace cuánto no hablo con, qué tengo pendiente, próximos días, agenda",
+    "Today's agenda and what is coming in the next N days.\nThe daily list contains overdue and due work, today's birthdays and special dates, and contact follow-ups. The rest of the report looks ahead N days (default 30).\nSinónimos: hoy, cumpleaños, felicitar, hace cuánto no hablo con, qué tengo pendiente, próximos días, agenda",
     z.object({ days: z.number().int().min(1).max(365).default(30) }),
     RO,
     ({ days }) => upcomingReport({ days }),

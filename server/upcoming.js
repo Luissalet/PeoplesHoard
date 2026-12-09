@@ -58,9 +58,28 @@ export function upcomingReport({ days = 30 } = {}) {
   const dates = upcomingPersonDates({ from, days: window });
   const cooling = coolingContacts({ today: from });
   // plans and pending things kept in a context, with their day inside the window
-  const plans = upcomingContextItems({ today: from, days: window }).filter((item) => item.days_until >= 0);
+  const contextItems = upcomingContextItems({ today: from, days: window });
+  const plans = contextItems.filter((item) => item.days_until >= 0);
+  const daily = [
+    ...reminders.filter((r) => r.due <= from).map((r) => ({
+      kind: "reminder", id: r.id, title: r.text, due: r.due, person_id: r.person_id, person_name: r.person_name,
+    })),
+    ...commitments.filter((c) => c.due && c.due <= from).map((c) => ({
+      kind: "commitment", id: c.id, title: c.text, due: c.due, person_id: c.person_id,
+      person_name: c.person_name, direction: c.direction,
+    })),
+    ...contextItems.filter((item) => item.days_until <= 0).map((item) => ({
+      kind: "context-item", id: item.id, title: item.text, due: item.due, person_id: item.person_id,
+      person_name: item.context_name,
+    })),
+  ].sort((a, b) => a.due.localeCompare(b.due));
+  daily.push(
+    ...birthdays.filter((b) => b.days_until === 0).map((b) => ({ kind: "birthday", id: b.person_id, person_id: b.person_id, title: b.name })),
+    ...dates.filter((d) => d.days_until === 0).map((d) => ({ kind: "date", id: d.id, person_id: d.person_id, title: d.label, person_name: d.name })),
+    ...[...neglected, ...cooling].map((p) => ({ kind: "followup", id: p.person_id, person_id: p.person_id, title: p.name })),
+  );
 
-  return { days: window, birthdays, dates, reminders, neglected, cooling, cooling_days: coolingDays(), commitments, plans,
+  return { days: window, as_of: from, daily, birthdays, dates, reminders, neglected, cooling, cooling_days: coolingDays(), commitments, plans,
     summary: summarize(birthdays, reminders, neglected, commitments, dates, cooling, plans) };
 }
 
