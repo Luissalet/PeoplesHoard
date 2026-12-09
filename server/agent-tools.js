@@ -119,6 +119,7 @@ export const TOOLS = [
       notes: z.string().max(20000).optional(),
       contact_every_days: z.number().int().positive().max(3650).nullable().optional().describe("Desired contact cadence in days"),
       archived: z.boolean().optional().describe("Set false to restore an archived person"),
+      followup_on: people.followupDate.optional().describe("Reschedule a contact follow-up to YYYY-MM-DD or clear the override with null"),
     }),
     { idempotentHint: true },
     ({ person: ref, ...patch }) => people.upsertPerson(ref, patch),

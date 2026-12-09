@@ -7,6 +7,7 @@ import { db, uid, now, transaction } from "./db.js";
 import { fold, ftsPrefixQuery } from "./text.js";
 import { findAnyHandle } from "./handles.js";
 import { isValidBirthday, daysSince } from "./dates.js";
+import { clearFollowupAfterContact, deferredFollowup, deferFollowup, followupSchedule } from "./followups.js";
 
 export const ALIAS_KINDS = ["whatsapp", "email", "phone", "handle", "other"];
 
@@ -14,6 +15,7 @@ const birthdayField = z
   .string()
   .refine(isValidBirthday, "Fecha no válida. Usa YYYY-MM-DD o --MM-DD si no sabes el año.")
   .nullable();
+export const followupDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isValidBirthday).nullable();
 
 const personShape = {
   name: z.string().trim().min(1).max(120),
@@ -40,16 +42,18 @@ export const personInput = z.object({
   contact_every_days: personShape.contact_every_days.default(null),
   last_contact_at: personShape.last_contact_at.default(null),
   archived: personShape.archived.default(false),
+  followup_on: followupDate.optional(),
 });
 // .partial() would keep the defaults above, so patches use the bare shape.
-export const personPatch = z.object(personShape).partial();
+export const personPatch = z.object({ ...personShape, followup_on: followupDate }).partial();
 
-const present = (r) =>
+const present = (r, schedule) =>
   r
     ? {
         ...r,
         circles: JSON.parse(r.circles || "[]"),
         archived: !!r.archived,
+        followup_on: deferredFollowup(r, schedule),
       }
     : null;
 
@@ -57,12 +61,13 @@ function rawPeople({ includeArchived = true } = {}) {
   const sql = includeArchived
     ? "SELECT * FROM people ORDER BY name COLLATE NOCASE"
     : "SELECT * FROM people WHERE archived = 0 ORDER BY name COLLATE NOCASE";
-  return db().prepare(sql).all().map(present);
+  const schedule = followupSchedule();
+  return db().prepare(sql).all().map((row) => present(row, schedule));
 }
 
 export function getPerson(id) {
   if (!id) return null;
-  return present(db().prepare("SELECT * FROM people WHERE id = ?").get(id));
+  return present(db().prepare("SELECT * FROM people WHERE id = ?").get(id), followupSchedule());
 }
 
 // ---------- FTS5 upkeep ----------
@@ -91,6 +96,7 @@ export function reindexPerson(id) {
 export function recomputeLastContact(personId) {
   const row = db().prepare("SELECT MAX(at) AS m FROM interactions WHERE person_id = ?").get(personId);
   db().prepare("UPDATE people SET last_contact_at = ?, updated_at = ? WHERE id = ?").run(row?.m || null, now(), personId);
+  if (row?.m) clearFollowupAfterContact(personId, row.m);
 }
 
 // ---------- CRUD ----------
@@ -121,6 +127,7 @@ export function createPerson(input) {
       ts,
     );
   reindexPerson(id);
+  if (data.followup_on) deferFollowup(id, data.followup_on);
   return getPerson(id);
 }
 
@@ -150,6 +157,8 @@ export function updatePerson(id, patch) {
       id,
     );
   reindexPerson(id);
+  if (data.followup_on !== undefined) deferFollowup(id, data.followup_on);
+  else if (data.last_contact_at) clearFollowupAfterContact(id, data.last_contact_at);
   return getPerson(id);
 }
 
@@ -279,7 +288,8 @@ export function resolvePersonRef(ref) {
   const byId = getPerson(text);
   if (byId) return { person: byId, candidates: [] };
 
-  const exactMatches = db().prepare("SELECT * FROM people WHERE name = ? COLLATE NOCASE").all(text).map(present);
+  const schedule = followupSchedule();
+  const exactMatches = db().prepare("SELECT * FROM people WHERE name = ? COLLATE NOCASE").all(text).map((row) => present(row, schedule));
   if (exactMatches.length === 1) return { person: exactMatches[0], candidates: [] };
   if (exactMatches.length > 1) {
     return { person: null, candidates: exactMatches.map((p) => ({ id: p.id, name: p.name, nickname: p.nickname, circles: p.circles, score: 1 })) };
@@ -301,7 +311,8 @@ export function upsertPerson(ref, patch = {}) {
   if (ref) {
     let person = getPerson(ref);
     if (!person) {
-      const matches = db().prepare("SELECT * FROM people WHERE name = ? COLLATE NOCASE").all(ref).map(present);
+      const schedule = followupSchedule();
+      const matches = db().prepare("SELECT * FROM people WHERE name = ? COLLATE NOCASE").all(ref).map((row) => present(row, schedule));
       if (matches.length > 1) {
         throw Object.assign(new Error(`Hay varias personas llamadas "${ref}". Indica el id.`), {
           status: 400,

@@ -50,16 +50,17 @@ export function agendaItems(from, to, _sphere = "", { today = todayLocal() } = {
         });
       }
     }
-    if (person.contact_every_days) {
+    if (person.contact_every_days || person.followup_on) {
       const last = person.last_contact_at ? localDate(person.last_contact_at) : null;
-      const due = last ? addDays(last, person.contact_every_days) : today;
+      const due = person.followup_on || (last ? addDays(last, person.contact_every_days) : today);
       const day = overdueDay(due, from, today);
       if (day && inRange(day, from, to)) {
         const late = daysBetween(due, today);
         items.push({
           id: `people:followup:${person.id}:${last || "never"}`, title: `Hablar con ${person.name}`, start: day, all_day: true, kind: "followup",
-          priority: late > person.contact_every_days ? "high" : "normal", url: personUrl(person.id),
-          detail: last ? `Último contacto ${last}; quería hablar cada ${person.contact_every_days} días` : `Sin contacto registrado; quería hablar cada ${person.contact_every_days} días`,
+          priority: late > (person.contact_every_days || 0) ? "high" : "normal", url: personUrl(person.id),
+          detail: person.followup_on ? `Aplazado al ${person.followup_on}`
+            : last ? `Último contacto ${last}; quería hablar cada ${person.contact_every_days} días` : `Sin contacto registrado; quería hablar cada ${person.contact_every_days} días`,
         });
       }
     }

@@ -36,7 +36,7 @@ export function upcomingReport({ days = 30 } = {}) {
 
   const neglected = [];
   for (const p of people) {
-    if (!p.contact_every_days) continue;
+    if (!p.contact_every_days || p.followup_on > from) continue;
     const since = daysSince(p.last_contact_at, from);
     if (since === null || since > p.contact_every_days) {
       neglected.push({
@@ -57,6 +57,11 @@ export function upcomingReport({ days = 30 } = {}) {
   // special dates (anniversaries and the like) in the same window, and the people a relationship is cooling with (no cadence)
   const dates = upcomingPersonDates({ from, days: window });
   const cooling = coolingContacts({ today: from });
+  const deferred = people.filter((p) => p.followup_on).map((p) => ({
+    person_id: p.id, name: p.name, due: p.followup_on,
+  }));
+  const contacts = new Map([...neglected, ...cooling, ...deferred.filter((p) => p.due <= from)]
+    .map((p) => [p.person_id, p]));
   // plans and pending things kept in a context, with their day inside the window
   const contextItems = upcomingContextItems({ today: from, days: window });
   const plans = contextItems.filter((item) => item.days_until >= 0);
@@ -76,10 +81,11 @@ export function upcomingReport({ days = 30 } = {}) {
   daily.push(
     ...birthdays.filter((b) => b.days_until === 0).map((b) => ({ kind: "birthday", id: b.person_id, person_id: b.person_id, title: b.name })),
     ...dates.filter((d) => d.days_until === 0).map((d) => ({ kind: "date", id: d.id, person_id: d.person_id, title: d.label, person_name: d.name })),
-    ...[...neglected, ...cooling].map((p) => ({ kind: "followup", id: p.person_id, person_id: p.person_id, title: p.name })),
+    ...[...contacts.values()].map((p) => ({ kind: "followup", id: p.person_id, person_id: p.person_id, title: p.name })),
   );
 
   return { days: window, as_of: from, daily, birthdays, dates, reminders, neglected, cooling, cooling_days: coolingDays(), commitments, plans,
+    deferred_followups: deferred.filter((p) => p.due > from).sort((a, b) => a.due.localeCompare(b.due)),
     summary: summarize(birthdays, reminders, neglected, commitments, dates, cooling, plans) };
 }
 

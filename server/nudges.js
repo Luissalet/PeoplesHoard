@@ -54,7 +54,7 @@ export function coolingContacts({ today = todayLocal(), days = coolingDays() } =
   const counts = new Map(db().prepare("SELECT person_id, COUNT(*) AS n FROM interactions GROUP BY person_id").all().map((r) => [r.person_id, r.n]));
   const out = [];
   for (const p of listPeople({ archived: "false" })) {
-    if (p.contact_every_days || !p.last_contact_at || (counts.get(p.id) || 0) < 2) continue;
+    if (p.contact_every_days || p.followup_on > today || !p.last_contact_at || (counts.get(p.id) || 0) < 2) continue;
     const since = daysSince(p.last_contact_at, today);
     if (since === null || since < days) continue;
     out.push({ person_id: p.id, name: p.name, nickname: p.nickname, last_contact_at: p.last_contact_at, days_since_contact: since,

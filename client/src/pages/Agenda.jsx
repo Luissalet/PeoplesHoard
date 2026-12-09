@@ -46,7 +46,25 @@ function ReminderCapture({ today, busy, onSave, onCancel }) {
   );
 }
 
-function DailyAgenda({ items, busy, onContact, onReminder, onCommitment }) {
+function ContactActions({ item, busy, onContact, onDefer }) {
+  const [editing, setEditing] = useState(false);
+  const [due, setDue] = useState("");
+  return (
+    <div className="flex flex-wrap items-end gap-2">
+      <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onContact(item.person_id)}>He hablado hoy</button>
+      <button type="button" className="btn btn-sm" aria-expanded={editing} onClick={() => setEditing((open) => !open)}>Aplazar</button>
+      {editing && <form className="flex flex-wrap items-end gap-2" onSubmit={async (event) => {
+        event.preventDefault();
+        if (await onDefer(item.person_id, due)) setEditing(false);
+      }}>
+        <Field label="Retomar el"><input type="date" className="field field-sm" value={due} onChange={(event) => setDue(event.target.value)} required /></Field>
+        <button type="submit" className="btn btn-sm btn-primary" disabled={busy}>Guardar fecha</button>
+      </form>}
+    </div>
+  );
+}
+
+function DailyAgenda({ items, busy, onContact, onDefer, onReminder, onCommitment }) {
   return (
     <Section title="Hoy" className="mb-4">
       {items.length ? (
@@ -69,7 +87,7 @@ function DailyAgenda({ items, busy, onContact, onReminder, onCommitment }) {
                 </div>
                 {item.kind === "reminder" && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onReminder(item.id)}>Hecho</button>}
                 {item.kind === "commitment" && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onCommitment(item.id)}>Cumplido</button>}
-                {item.kind === "followup" && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onContact(item.person_id)}>He hablado hoy</button>}
+                {item.kind === "followup" && <ContactActions item={item} busy={busy} onContact={onContact} onDefer={onDefer} />}
               </li>
             );
           })}
@@ -121,6 +139,11 @@ export default function Agenda() {
   const talkedToday = async (personId) => {
     const out = await run(() => api.interactions.add(personId, { channel: "other", summary: "Contacto rápido desde la agenda." }), "Apuntado como hablado hoy.");
     if (out) load();
+  };
+  const deferContact = async (personId, date) => {
+    const out = await run(() => api.people.update(personId, { followup_on: date }), date ? "Seguimiento aplazado." : "Seguimiento reactivado.");
+    if (out) load();
+    return !!out;
   };
   const completeReminder = async (id) => {
     const out = await run(() => api.reminders.update(id, { done: true }), "Recordatorio completado.");
@@ -192,8 +215,19 @@ export default function Agenda() {
     >
       {agendaFailure}
       {capturing && <ReminderCapture today={report.as_of} busy={busy} onSave={saveReminder} onCancel={() => setCapturing(false)} />}
-      <DailyAgenda items={report.daily} busy={busy} onContact={talkedToday}
+      <DailyAgenda items={report.daily} busy={busy} onContact={talkedToday} onDefer={deferContact}
         onReminder={completeReminder} onCommitment={finishCommitment} />
+      {report.deferred_followups.length > 0 && <Section className="mb-4" title="Seguimientos aplazados">
+        <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
+          {report.deferred_followups.map((item) => <li key={item.person_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13px]">
+            <div className="min-w-0 wrap-anywhere">
+              <a href={`#/personas/${encodeURIComponent(item.person_id)}`} className="btn-link font-semibold">{item.name}</a>
+              <div className="help">{dateLabel(item.due)}</div>
+            </div>
+            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => deferContact(item.person_id, null)}>Reactivar ahora</button>
+          </li>)}
+        </ul>
+      </Section>}
       {nudgesError ? (
         <p className="help mb-4" role="status">No se pudieron cargar los avisos. <button type="button" className="btn-link" onClick={reloadNudges}>Reintentar avisos</button></p>
       ) : nudges && (
