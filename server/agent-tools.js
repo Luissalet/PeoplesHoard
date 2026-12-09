@@ -118,6 +118,7 @@ export const TOOLS = [
       summary: z.string().trim().max(4000).optional().describe("One paragraph: who this is"),
       notes: z.string().max(20000).optional(),
       contact_every_days: z.number().int().positive().max(3650).nullable().optional().describe("Desired contact cadence in days"),
+      archived: z.boolean().optional().describe("Set false to restore an archived person"),
     }),
     { idempotentHint: true },
     ({ person: ref, ...patch }) => people.upsertPerson(ref, patch),
@@ -191,10 +192,15 @@ export const TOOLS = [
 
   tool(
     "list_people",
-    "List people, optionally filtered by circle, up to limit.\nSinónimos: contactos, agenda, mis amigos, mi familia, mis compañeros de",
-    z.object({ circle: z.string().max(40).optional(), limit: z.number().int().min(1).max(200).default(50) }),
+    "List active or archived people, optionally filtered by circle, up to limit.\nSinónimos: contactos, archivadas, agenda, mis amigos, mi familia, mis compañeros de",
+    z.object({
+      circle: z.string().max(40).optional(), archived: z.enum(["active", "archived", "all"]).default("active"),
+      limit: z.number().int().min(1).max(200).default(50),
+    }),
     RO,
-    ({ circle, limit }) => ({ people: people.listPeople({ circle: circle || "", archived: "false" }).slice(0, limit) }),
+    ({ circle, archived, limit }) => ({
+      people: people.listPeople({ circle, archived: archived === "all" ? "all" : String(archived === "archived") }).slice(0, limit),
+    }),
   ),
 
   // ------------------------------------------------------------ commitments --

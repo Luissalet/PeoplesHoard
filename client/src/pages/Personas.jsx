@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { useApp } from "../App.jsx";
 import { Page, Section, Empty, Field, CircleChips, useAction } from "../components/ui.jsx";
@@ -75,7 +75,10 @@ export default function Personas() {
   const { circles, refresh, notify } = useApp();
   const [q, setQ] = useState("");
   const [circle, setCircle] = useState("");
+  const [archived, setArchived] = useState("false");
   const [people, setPeople] = useState([]);
+  const [listStatus, setListStatus] = useState("loading");
+  const request = useRef(0);
   const [creating, setCreating] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState([]);
@@ -85,21 +88,36 @@ export default function Personas() {
   const [run, busy] = useAction(notify);
 
   const load = useCallback(async () => {
+    const active = ++request.current;
+    setListStatus("loading");
     try {
-      setPeople(await api.people.list({ q, circle }));
+      const results = await api.people.list({ q, circle, archived });
+      if (active !== request.current) return;
+      setPeople(results);
+      setListStatus("ready");
     } catch (e) {
+      if (active !== request.current) return;
+      setListStatus("error");
       notify({ kind: "error", text: e.message });
     }
-  }, [q, circle, notify]);
-  useEffect(() => { load(); }, [load]);
-  useEffect(() => { setSelected([]); }, [q, circle]);
+  }, [q, circle, archived, notify]);
+  useEffect(() => {
+    load();
+    return () => { request.current += 1; };
+  }, [load]);
+  useEffect(() => { setSelected([]); }, [q, circle, archived]);
   useCopilotRefresh(() => { load(); });
-  useCopilotContext(() => ({ view: { filters: Object.fromEntries(Object.entries({ q, circle }).filter(([, v]) => v)) } }));
+  useCopilotContext(() => ({ view: { filters: Object.fromEntries(Object.entries({ q, circle, archived }).filter(([, v]) => v)) } }));
 
   const create = async (data) => {
     const out = await run(() => api.people.create(data), "Persona creada.");
     if (out) { setCreating(false); await Promise.all([load(), refresh()]); }
     return !!out;
+  };
+  const restore = async (id) => {
+    const active = request.current;
+    const out = await run(() => api.people.update(id, { archived: false }), "Persona recuperada.");
+    if (out) await Promise.all([active === request.current && load(), refresh()]);
   };
   const selectedIds = people.filter((person) => selected.includes(person.id)).map((person) => person.id);
 
@@ -112,7 +130,14 @@ export default function Personas() {
       {creating && <div className="mb-4"><NewPersonForm onSubmit={create} onCancel={() => setCreating(false)} busy={busy} /></div>}
       {importOpen && <VcardImport notify={notify} onClose={() => setImportOpen(false)} onDone={() => { setImportOpen(false); load(); refresh(); }} />}
       <div className="mb-4 flex flex-col gap-3">
-        <input className="field sm:max-w-[420px]" placeholder="Buscar por nombre, apodo o alias…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar personas" />
+        <div className="flex flex-wrap gap-2">
+          <input className="field sm:max-w-[420px]" placeholder="Buscar por nombre, apodo o alias…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar personas" />
+          <select className="field w-auto" value={archived} onChange={(e) => setArchived(e.target.value)} aria-label="Estado de las personas">
+            <option value="false">Activas</option>
+            <option value="true">Archivadas</option>
+            <option value="all">Todas</option>
+          </select>
+        </div>
         <CircleChips circles={circles || []} active={circle} onToggle={setCircle} />
         <div><button type="button" className="btn" aria-expanded={historyOpen} aria-controls="people-history" onClick={() => setHistoryOpen(!historyOpen)}>{historyOpen ? "Cerrar historial" : "Consultar historial"}</button></div>
       </div>
@@ -128,15 +153,23 @@ export default function Personas() {
           <button type="button" className="btn" onClick={() => { setSelecting(false); setSelected([]); }}>Cancelar</button>
         </div>
       </div>}
-      <Section aside={<span className="help">{people.length} {people.length === 1 ? "persona" : "personas"}</span>}>
-        {people.length ? (
+      <Section aside={listStatus === "ready" && <span className="help">{people.length} {people.length === 1 ? "persona" : "personas"}</span>}>
+        {listStatus === "loading" ? <p className="help" role="status">Buscando personas…</p> : listStatus === "error" ? (
+          <Empty text="No se pudo cargar la lista de personas." action={<button type="button" className="btn btn-sm" onClick={load}>Reintentar</button>} />
+        ) : people.length ? (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {people.map((p) => <div key={p.id}>{selecting && <label className="flex items-center gap-2 help mb-2"><input type="checkbox" aria-label={`Seleccionar ${p.name}`} checked={selectedIds.includes(p.id)} onChange={(event) => setSelected((current) => event.target.checked ? [...current, p.id] : current.filter((id) => id !== p.id))} />Seleccionar</label>}<PersonCard person={p} /></div>)}
+            {people.map((p) => (
+              <div key={p.id}>
+                {selecting && <label className="flex items-center gap-2 help mb-2"><input type="checkbox" aria-label={`Seleccionar ${p.name}`} checked={selectedIds.includes(p.id)} onChange={(event) => setSelected((current) => event.target.checked ? [...current, p.id] : current.filter((id) => id !== p.id))} />Seleccionar</label>}
+                <PersonCard person={p} />
+                {p.archived && <button type="button" className="btn btn-sm mt-2" disabled={busy} onClick={() => restore(p.id)}>Recuperar a {p.name}</button>}
+              </div>
+            ))}
           </div>
         ) : (
           <Empty
-            text={q || circle ? "Ninguna persona coincide con la búsqueda." : "Añade tu primera persona para empezar tu agenda."}
-            action={!creating && !q && !circle && <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>Nueva persona</button>}
+            text={q || circle ? "Ninguna persona coincide con la búsqueda." : archived === "true" ? "No hay personas archivadas." : "Añade tu primera persona para empezar tu agenda."}
+            action={!creating && !q && !circle && archived !== "true" && <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>Nueva persona</button>}
           />
         )}
       </Section>
