@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useReducer, useState } from "react";
 import { api } from "../api.js";
 import { useApp } from "../App.jsx";
 import { Page, Section, Empty, useAction } from "../components/ui.jsx";
@@ -59,20 +59,38 @@ export default function Agenda() {
   const { notify } = useApp();
   const [days, setDays] = useState(30);
   const [report, setReport] = useState(null);
+  const [agendaError, setAgendaError] = useState(false);
   const [nudges, setNudges] = useState(null);
+  const [nudgesError, setNudgesError] = useState(false);
+  const [agendaVersion, reloadAgenda] = useReducer((version) => version + 1, 0);
+  const [nudgesVersion, reloadNudges] = useReducer((version) => version + 1, 0);
   const [run, busy] = useAction(notify);
 
-  const load = useCallback(async () => {
-    try {
-      const [next, pending] = await Promise.all([api.upcoming(days), api.nudges.get()]);
-      setReport(next);
-      setNudges(pending);
-    } catch (e) {
-      notify({ kind: "error", text: e.message });
-    }
-  }, [days, notify]);
-  useEffect(() => { load(); }, [load]);
-  useCopilotRefresh(() => { load(); });
+  useEffect(() => {
+    let active = true;
+    setAgendaError(false);
+    api.upcoming(days).then((next) => {
+      if (active) setReport(next);
+    }, () => {
+      if (active) setAgendaError(true);
+    });
+    return () => { active = false; };
+  }, [days, agendaVersion]);
+  useEffect(() => {
+    let active = true;
+    setNudgesError(false);
+    api.nudges.get().then((pending) => {
+      if (active) setNudges(pending);
+    }, () => {
+      if (active) setNudgesError(true);
+    });
+    return () => { active = false; };
+  }, [nudgesVersion]);
+  const load = () => {
+    reloadAgenda();
+    reloadNudges();
+  };
+  useCopilotRefresh(load);
   useCopilotContext(() => ({ view: { days } }));
 
   const talkedToday = async (personId) => {
@@ -96,7 +114,8 @@ export default function Agenda() {
     if (out) load();
   };
 
-  if (!report) return <p className="help p-8">Cargando…</p>;
+  const agendaFailure = agendaError && <p className="help mb-4" role="status">No se pudo cargar la agenda. <button type="button" className="btn-link" onClick={reloadAgenda}>Reintentar</button></p>;
+  if (!report) return <Page title="Agenda">{agendaFailure || <p className="help" role="status">Cargando la agenda…</p>}</Page>;
   const dates = report.dates || [];
   const cooling = report.cooling || [];
   const commitments = report.commitments || [];
@@ -138,9 +157,12 @@ export default function Agenda() {
         </div>
       }
     >
+      {agendaFailure}
       <DailyAgenda items={report.daily} busy={busy} onContact={talkedToday}
         onReminder={completeReminder} onCommitment={finishCommitment} />
-      {nudges && (
+      {nudgesError ? (
+        <p className="help mb-4" role="status">No se pudieron cargar los avisos. <button type="button" className="btn-link" onClick={reloadNudges}>Reintentar avisos</button></p>
+      ) : nudges && (
         <p className="help mb-4 flex flex-wrap items-center gap-x-2" data-testid="nudges-status">
           <span>Avisos al resumen diario del hub: {nudges.enabled ? `${nudges.items.length} hoy, ${nudges.pending} sin enviar` : "desactivados en Ajustes"}{nudges.last_run ? ` · último envío ${new Date(nudges.last_run.at).toLocaleString("es-ES")} (${NUDGE_STATUS[nudges.last_run.status] || nudges.last_run.status})` : ""}.</span>
           {nudges.pending > 0 && <button type="button" className="btn-link" onClick={sendNudges} disabled={busy}>Enviar ahora</button>}
