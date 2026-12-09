@@ -11,13 +11,14 @@ CRM personal local (puerto 5182, id `people`): quién es cada persona, qué sabe
 - Último contacto automático: por la pasarela de correo del Hub y por las tandas de WhatsApp que Faustus pasa a `commitments_from_messages`. Sin pasarela, el paso de correo devuelve `mail_unavailable`.
 - Duplicados (`find_duplicate_people`), fusión que conserva lo que solo sabía el duplicado, exportación vCard, historial completo de contactos.
 - Contextos (`context_list`, `context_get`, `context_create`, `context_capture`, `context_item_add`, `context_item_update`, `context_item_remove`, `context_upcoming`): una ficha viva por persona o por grupo con ideas de regalo y lista de deseos, planes con fecha, pendientes y promesas, gustos y lugares. `context_capture` apunta con solo el texto y la persona o el contexto (crea la ficha de la persona la primera vez; sin ninguno de los dos cae en «Sin asignar»). Un plan o un pendiente con día vuelve en el resumen diario desde `remind_days_before` días antes (21 por defecto), sale en la agenda de la familia y en el `.ics`, y `context_upcoming` dice qué se acerca y quién espera respuesta. La ficha de una persona añade su cumpleaños, sus fechas señaladas, los compromisos abiertos y el último contacto; al fusionar personas, lo apuntado en ambas fichas queda en la que se conserva.
+- «Relacionado en la familia» en la ficha de una persona: lo que saben de ella las demás apps (por la memoria central), agrupado por app y con enlace al sitio exacto. A la memoria solo va el nombre y el apodo, en la esfera personal; una persona archivada no se consulta. Rutas `GET /api/family/related`, `/api/family/related/open` y `/api/family/related.js` (`server/related.js`).
 
 ## Qué no puede hacer
 - No lee WhatsApp ni los chats de Faustus por su cuenta: solo lo que Faustus envía. Hoard Link no ofrece leer mensajes de Faustus.
 - No crea personas desde actas ni mensajes; no relaciona personas entre sí (pareja de, hermano de…).
 
 ## Pruebas
-- `node --test tests/*.test.js` (198; incluye cliente MCP real para JSON y CSV de 137 contactos registrados, por encima del límite normal; `tests/crm-autopilot.test.js` cubre fechas, enfriamiento, avisos con hub de pega, prepárame, WhatsApp, vCard y fusión; `tests/contexts.test.js` cubre contextos, captura rápida, ventana de aviso, «sin contestar», agenda, fusión y copia de seguridad).
+- `node --test tests/*.test.js` (218; `tests/related.test.js` cubre «Relacionado en la familia»: consulta mínima, esfera impuesta, persona archivada, guarda y montaje en la ficha; incluye cliente MCP real para JSON y CSV de 137 contactos registrados, por encima del límite normal; `tests/crm-autopilot.test.js` cubre fechas, enfriamiento, avisos con hub de pega, prepárame, WhatsApp, vCard y fusión; `tests/contexts.test.js` cubre contextos, captura rápida, ventana de aviso, «sin contestar», agenda, fusión y copia de seguridad).
 
 ## Skills
 

@@ -19,6 +19,9 @@ export async function startFakeHub() {
     interests: [],          // specs People registered
     refs: [],               // links People posted to /api/refs
     claims: [],             // mail claims People posted (it must make none)
+    apps: null,             // GET /api/apps listing ([{ id, name, url }]); null answers 404
+    open: null,             // GET /api/open answer ({ url, app, state, exact }); null answers 404
+    opens: [],              // GET /api/open query parameters received
   };
   const server = http.createServer((req, res) => {
     let raw = "";
@@ -35,6 +38,11 @@ export async function startFakeHub() {
         const type = url.searchParams.get("type");
         const events = state.feed.filter((e) => e.id > since && (!type || e.type === type));
         return send(200, { ok: true, last_id: state.lastId, events });
+      }
+      if (req.method === "GET" && url.pathname === "/api/apps" && state.apps) return send(200, { apps: state.apps });
+      if (req.method === "GET" && url.pathname === "/api/open" && state.open) {
+        state.opens.push(Object.fromEntries(url.searchParams));
+        return send(200, state.open);
       }
       if (req.method === "POST" && url.pathname === "/api/refs") { state.refs.push(body); return send(200, { ok: true }); }
       if (req.method === "POST" && url.pathname === "/api/mail/claim") { state.claims.push(body); return send(200, { ok: true }); }

@@ -8,6 +8,7 @@ import { PersonCommitments } from "../components/Commitments.jsx";
 import { FactsSection, AliasesSection, InteractionsSection, RemindersSection, GiftsSection } from "../components/PersonSections.jsx";
 import { DatesSection, PreparePanel } from "../components/CrmExtras.jsx";
 import { daysAgoLabel, birthdayLabel } from "../format.js";
+import { FamilyRelated } from "../family-related.js";
 
 function HeaderForm({ person, onSave, onCancel, busy }) {
   const fromPerson = (p) => ({
@@ -290,6 +291,8 @@ export default function Persona({ id }) {
         <Section title="Línea de tiempo"><InteractionsSection person={person} reload={load} notify={notify} /></Section>
         <Section title="Recordatorios"><RemindersSection person={person} reload={load} notify={notify} /></Section>
       </div>
+
+      <FamilyRelated person={person} />
 
       <ConfirmDialog
         open={confirmingDelete}
