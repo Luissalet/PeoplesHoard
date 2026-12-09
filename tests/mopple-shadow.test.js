@@ -72,16 +72,14 @@ test("shadow answers exactly like local and records one comparison", async () =>
   assert.deepEqual([sum.backend, sum.effective, sum.comparisons, sum.mean_overlap, sum.errors, sum.mopple_reachable, sum.dropped], ["shadow", "shadow", 1, 0.6667, 0, true, 0]);
 });
 
-test("Mopple throwing, failing or hanging never changes or delays the answer, and is recorded", async () => {
+test("Mopple throwing, failing or hanging leaves the local answer unchanged and records the error", async () => {
   const local = await find("zebraquark");
   setSetting("knowledge.backend", "shadow");
   const modes = { throws: async () => { throw new Error("boom"); }, down: async () => ({ ok: false, kind: "hub_down", error: "x" }),
     sync: () => { throw new TypeError("sync"); }, hangs: () => new Promise(() => {}) };
   for (const [name, recall] of Object.entries(modes)) {
     shadow.configureForTests({ recall, timeoutMs: 100 });
-    const t0 = performance.now();
     assert.deepEqual(await find("zebraquark"), local, name);
-    assert.ok(performance.now() - t0 < 80, `${name}: the answer is not held back`);
     assert.equal(await shadow.currentShadow().drain(2000), true, name);
     const sum = shadow.summary();
     assert.equal(sum.errors, 1, name);
@@ -91,6 +89,26 @@ test("Mopple throwing, failing or hanging never changes or delays the answer, an
   }
   assert.equal(rows().map((r) => r.error).filter(Boolean).length, 4);
   assert.equal(rows().find((r) => r.error === "timeout")?.mopple_ids.length, 0);
+});
+
+test("find_people answers while a shadow recall is waiting", { timeout: 10_000 }, async () => {
+  const expected = await find("zebraquark");
+  setSetting("knowledge.backend", "shadow");
+  const started = Promise.withResolvers();
+  const gate = Promise.withResolvers();
+  shadow.configureForTests({
+    recall: () => { started.resolve(); return gate.promise; },
+    timeoutMs: 15_000,
+  });
+  try {
+    const response = find("zebraquark");
+    await started.promise;
+    assert.deepEqual(await response, expected);
+    assert.equal(shadow.summary().comparisons, 0);
+  } finally {
+    gate.resolve({ ok: true, result: { hits: [] } });
+    await shadow.currentShadow()?.drain();
+  }
 });
 
 test("the queue is bounded to 16, drops are counted, and the worker drains the rest", async () => {

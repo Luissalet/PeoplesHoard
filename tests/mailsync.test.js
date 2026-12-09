@@ -8,7 +8,7 @@ import * as people from "../server/people.js";
 import * as aliases from "../server/aliases.js";
 import { listInteractions } from "../server/interactions.js";
 import * as family from "../server/hoard-link.js";
-import { syncMail, runMailSync, contactEmails, interestSpec, mailSyncStatus, KEYS, MAX_ADDRESSES, PAGE_SIZE, contactsChanged, stopRefreshTimer } from "../server/mailsync.js";
+import { syncMail, runMailSync, contactEmails, interestSpec, mailSyncStatus, KEYS, MAX_ADDRESSES, PAGE_SIZE, contactsChanged, refreshInterest, stopRefreshTimer } from "../server/mailsync.js";
 import { startBackground, stopBackground, mailAutoEnabled } from "../server/background.js";
 
 let s, hub, marta, pedro, nextId = 0;
@@ -42,6 +42,12 @@ const mail = (from, subject, ts, extra = {}) => {
   hub.state.mail.push(message);
   return message;
 };
+async function waitFor(predicate) {
+  const deadline = Date.now() + 10_000;
+  while (!predicate() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.ok(predicate(), "the debounced interest reached the gateway");
+}
+
 const T = (iso) => Math.floor(Date.parse(iso) / 1000);
 const mailLines = (id) => listInteractions(id).filter((i) => i.source === "mail");
 
@@ -171,14 +177,14 @@ test("the setting turns the pass off, force runs it anyway, and the tool, the ro
 
 test("changing an e-mail alias re-registers the interest soon, and the background loop honours PEOPLE_MAIL_AUTO", async () => {
   const p = people.createPerson({ name: "Cambio Reciente" });
+  await refreshInterest();
   const before = hub.state.interests.length;
-  contactsChanged({ delayMs: 10 });
-  await new Promise((r) => setTimeout(r, 150));
-  assert.equal(hub.state.interests.length, before, "nothing changed in the set yet");
+  assert.equal((await refreshInterest()).changed, false);
+  assert.equal(hub.state.interests.length, before, "the current address set is already registered");
+
   aliases.addAlias(p.id, { kind: "email", value: "cambio@example.test" });
-  stopRefreshTimer();
   contactsChanged({ delayMs: 10 });
-  await new Promise((r) => setTimeout(r, 300));
+  await waitFor(() => hub.state.interests.length > before);
   assert.equal(hub.state.interests.length, before + 1);
   assert.ok(hub.state.interests.at(-1).from_addresses.includes("cambio@example.test"));
   assert.equal(mailAutoEnabled({ PEOPLE_MAIL_AUTO: "0" }), false);
