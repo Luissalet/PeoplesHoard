@@ -27,3 +27,17 @@ test("the daily agenda includes today's dates, overdue and due work, and follow-
   const { body: agent } = await server.agent("upcoming", { days: 7 });
   assert.deepEqual(agent.daily, report.daily);
 });
+
+test("the family agenda links to a specific commitment or plan", async (t) => {
+  const server = await bootServer();
+  t.after(() => server.stop());
+  const day = today();
+  const { body: { commitment } } = await server.call("POST", "/api/commitments", { text: "Compromiso ficticio", direction: "i_owe", due: day });
+  const { body: { context } } = await server.call("POST", "/api/contexts", { name: "Contexto inventado", kind: "group" });
+  const { body: { item } } = await server.call("POST", `/api/contexts/${context.id}/items`, { kind: "plan", text: "Plan ficticio", due: day });
+
+  const { body } = await server.call("GET", `/api/family/agenda?from=${day}&to=${day}`, undefined, { Authorization: `Bearer ${server.token}` });
+  const urls = body.items.map((row) => new URL(row.url).hash);
+  assert.ok(urls.includes(`#/compromisos?marcar=commitment-${commitment.id}`));
+  assert.ok(urls.includes(`#/contextos/${context.id}?marcar=context-item-${item.id}`));
+});

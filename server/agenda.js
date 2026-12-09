@@ -12,6 +12,7 @@ export const setPublicUrl = (url) => { if (/^https?:\/\//.test(String(url || "")
 export const getPublicUrl = () => publicUrl;
 
 const personUrl = (id) => `${publicUrl}/#/personas/${id}`;
+const markItem = (url, kind, id) => `${url}?marcar=${encodeURIComponent(`${kind}-${id}`)}`;
 const inRange = (day, from, to) => day >= from && day <= to;
 /** The day an item shows on: its own, or, when that is already past, the first day of a window that reaches back to today (none for a window wholly in the future). */
 const overdueDay = (due, from, today) => (due >= from ? due : from <= today ? from : null);
@@ -96,11 +97,14 @@ export function agendaItems(from, to, _sphere = "", { today = todayLocal() } = {
     items.push({
       id: `people:commitment:${c.id}`, title: c.direction === "i_owe" ? `Debo${who ? ` a ${who}` : ""}: ${c.text}` : `${who || "Alguien"} me debe: ${c.text}`,
       start: day, all_day: true, kind: "deadline", priority: c.direction === "i_owe" ? "high" : "normal",
-      url: c.person_id ? personUrl(c.person_id) : `${publicUrl}/#/compromisos`,
+      url: markItem(c.person_id ? personUrl(c.person_id) : `${publicUrl}/#/compromisos`, "commitment", c.id),
       detail: c.due < from || c.overdue ? `Venció el ${c.due}` : (c.source?.quote ? `«${c.source.quote}»`.slice(0, 200) : ""),
     });
   }
   // plans and pending things kept in a context, on their day
-  items.push(...agendaContextItems(from, to, { today, baseUrl: publicUrl }));
+  for (const item of agendaContextItems(from, to, { today, baseUrl: publicUrl })) {
+    const id = item.id.slice("people:context:".length);
+    items.push({ ...item, url: markItem(item.url, "context-item", id) });
+  }
   return items;
 }
