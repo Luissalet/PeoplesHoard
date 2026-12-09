@@ -1,7 +1,8 @@
 import React, { useEffect, useReducer, useState } from "react";
 import { api } from "../api.js";
 import { useApp } from "../App.jsx";
-import { Page, Section, Empty, useAction } from "../components/ui.jsx";
+import { Page, Section, Empty, Field, useAction } from "../components/ui.jsx";
+import { FamilyLinks } from "../family-links.js";
 import { dateLabel, daysAgoLabel, daysUntilLabel, commitmentDue, DIRECTION_LABELS } from "../format.js";
 
 const NUDGE_STATUS = {
@@ -23,6 +24,28 @@ const DAILY_LABELS = {
   birthday: "Cumpleaños", date: "Fecha señalada", followup: "Seguimiento",
 };
 
+function ReminderCapture({ today, busy, onSave, onCancel }) {
+  const [text, setText] = useState("");
+  const [due, setDue] = useState(today);
+  return (
+    <form className="panel mb-4 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]" onSubmit={(event) => {
+      event.preventDefault();
+      onSave({ text, due });
+    }}>
+      <Field label="Recordatorio" help="Puedes pegar un enlace de la familia.">
+        <input className="field" value={text} onChange={(event) => setText(event.target.value)} required autoFocus />
+      </Field>
+      <Field label="Fecha">
+        <input className="field" type="date" value={due} onChange={(event) => setDue(event.target.value)} required />
+      </Field>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className="btn btn-primary" disabled={busy}>Guardar recordatorio</button>
+        <button type="button" className="btn" onClick={onCancel}>Cancelar</button>
+      </div>
+    </form>
+  );
+}
+
 function DailyAgenda({ items, busy, onContact, onReminder, onCommitment }) {
   return (
     <Section title="Hoy" className="mb-4">
@@ -35,11 +58,12 @@ function DailyAgenda({ items, busy, onContact, onReminder, onCommitment }) {
             return (
               <li key={`${item.kind}:${item.id}`} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13px]">
                 <div className="min-w-0 wrap-anywhere">
-                  {href ? <a href={href} className="btn-link font-semibold">{item.title}</a> : <span className="font-semibold">{item.title}</span>}
+                  {item.kind === "reminder" ? <FamilyLinks as="span" className="font-semibold" text={item.title} />
+                    : href ? <a href={href} className="btn-link font-semibold">{item.title}</a> : <span className="font-semibold">{item.title}</span>}
                   <div className="help">
                     {DAILY_LABELS[item.kind]}
                     {item.direction && ` · ${DIRECTION_LABELS[item.direction]}`}
-                    {item.person_name && ` · ${item.person_name}`}
+                    {item.person_name && <> · {item.kind === "reminder" && person ? <a href={person} className="btn-link">{item.person_name}</a> : item.person_name}</>}
                     {item.due && ` · ${dateLabel(item.due)}`}
                   </div>
                 </div>
@@ -61,6 +85,7 @@ export default function Agenda() {
   const [report, setReport] = useState(null);
   const [agendaError, setAgendaError] = useState(false);
   const [nudges, setNudges] = useState(null);
+  const [capturing, setCapturing] = useState(false);
   const [nudgesError, setNudgesError] = useState(false);
   const [agendaVersion, reloadAgenda] = useReducer((version) => version + 1, 0);
   const [nudgesVersion, reloadNudges] = useReducer((version) => version + 1, 0);
@@ -100,6 +125,13 @@ export default function Agenda() {
   const completeReminder = async (id) => {
     const out = await run(() => api.reminders.update(id, { done: true }), "Recordatorio completado.");
     if (out) load();
+  };
+  const saveReminder = async (data) => {
+    const out = await run(() => api.reminders.addGeneral(data), "Recordatorio guardado.");
+    if (out) {
+      setCapturing(false);
+      load();
+    }
   };
 
   const sendNudges = async () => {
@@ -146,6 +178,7 @@ export default function Agenda() {
       description={report.summary}
       actions={
         <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn btn-sm btn-primary" aria-expanded={capturing} onClick={() => setCapturing((open) => !open)}>Nuevo recordatorio</button>
           <select className="field field-sm w-[160px]" value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Ventana de días">
             <option value={7}>7 días</option>
             <option value={14}>14 días</option>
@@ -158,6 +191,7 @@ export default function Agenda() {
       }
     >
       {agendaFailure}
+      {capturing && <ReminderCapture today={report.as_of} busy={busy} onSave={saveReminder} onCancel={() => setCapturing(false)} />}
       <DailyAgenda items={report.daily} busy={busy} onContact={talkedToday}
         onReminder={completeReminder} onCommitment={finishCommitment} />
       {nudgesError ? (
@@ -194,7 +228,7 @@ export default function Agenda() {
               {report.reminders.map((r) => (
                 <li key={r.id} className="flex items-start justify-between gap-2 py-2 text-[13px]">
                   <div>
-                    <div>{r.text}</div>
+                    <FamilyLinks as="div" className="wrap-anywhere" text={r.text} />
                     <div className="help">
                       {dateLabel(r.due)}
                       {r.person_name && <> · <a href={`#/personas/${r.person_id}`} style={{ color: "var(--accent)" }}>{r.person_name}</a></>}
