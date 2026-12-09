@@ -9,6 +9,7 @@ Spanish version: [`README.es.md`](README.es.md).
 People's Hoard is a small web app (Express + React) that works as an address book with memory. For each person it keeps circles, nicknames and aliases, a birthday and special dates, free-form facts, a contact timeline, reminders, gift ideas and the commitments between you. It tells you whom you have neglected, what is due and what to say when you meet.
 
 The app works on its own and exposes the same data to an assistant through MCP. The family hub adds mail sync, automatic imports from meeting minutes, model-assisted preparation and extraction, and the daily digest. Faustus can hand over batches of messages for processing. The interface is in Spanish.
+- Open by URI: the manifest declares `x-family.open`, so the hub opens a person (`#/personas/<id>`) or a context (`#/contextos/<id>`), and a commitment, gift idea, alias, fact or context item through `#/abrir/<kind>/<id>`, which asks `GET /api/locate/<kind>/<id>` whose page shows it and opens that page with the item marked (`?marcar=<kind>-<id>`).
 
 ## What it does
 

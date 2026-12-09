@@ -49,7 +49,7 @@ function ItemRow({ item, notify, reload }) {
   const setStatus = async (status, message) => { if (await run(() => api.contexts.updateItem(item.id, { status }), message)) reload(); };
   const remove = async () => { if (await run(() => api.contexts.removeItem(item.id), "Borrado de la ficha.")) reload(); };
   return (
-    <li className="flex flex-wrap items-center gap-2 py-2 text-[13px]" data-testid="context-item">
+    <li className="flex flex-wrap items-center gap-2 py-2 text-[13px]" data-testid="context-item" data-ref={`context-item-${item.id}`}>
       <span className="flex-1 min-w-[160px]">
         {item.url ? <a href={item.url} target="_blank" rel="noreferrer noopener" className="btn-link">{item.text}</a> : item.text}
         {item.budget !== null && item.budget !== undefined && <span className="help"> · hasta {item.budget} €</span>}
@@ -191,7 +191,7 @@ export default function Contexto({ id }) {
           {card.done.length ? (
             <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
               {card.done.map((item) => (
-                <li key={item.id} className="flex items-center gap-2 py-2 text-[13px]" style={{ opacity: 0.65 }}>
+                <li key={item.id} className="flex items-center gap-2 py-2 text-[13px]" style={{ opacity: 0.65 }} data-ref={`context-item-${item.id}`}>
                   <span className="chip">{ITEM_KINDS[item.kind] || item.kind}</span>
                   <span className="flex-1">{item.text}</span>
                   <span className="help">{item.status === "done" ? "Hecho" : "Descartado"}</span>

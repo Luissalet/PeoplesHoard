@@ -9,7 +9,7 @@ import * as reminders from "./reminders.js";
 import { upcomingReport } from "./upcoming.js";
 import { calendarFeed } from "./calendar.js";
 import { personBrief } from "./brief.js";
-import { dataDir } from "./db.js";
+import { db, dataDir } from "./db.js";
 import { manifest, serviceWorker } from "./manifest.js";
 import * as commitments from "./commitments.js";
 import { syncStatus, sweep } from "./commitments-poller.js";
@@ -31,6 +31,11 @@ import * as knowledge from "./mopple-shadow.js";
 // Express 4 does not catch a rejected promise: hand it to the error handler.
 const asyncRoute = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
 const notFound = (res) => res.status(404).json({ error: "No existe." });
+// What an item of the family memory (hoard://people/<kind>/<id>) belongs to: the person or the context whose page shows it.
+const LOCATE = {
+  commitment: ["commitments", "person_id"], gift: ["gift_ideas", "person_id"], alias: ["aliases", "person_id"],
+  fact: ["facts", "person_id"], "context-item": ["context_items", "context_id"],
+};
 const exportSchema = z.object({
   people: z.array(z.record(z.string(), z.any())),
   aliases: z.array(z.record(z.string(), z.any())),
@@ -209,6 +214,13 @@ export function installRoutes(app, { version, dataDirConfigured }) {
   app.post("/api/commitments", (req, res) => {
     const out = commitments.addCommitmentByRef({ source_kind: "manual", ...(req.body || {}) });
     res.status(out.created ? 201 : 200).json(out);
+  });
+  app.get("/api/locate/:kind/:id", (req, res) => {
+    const spec = LOCATE[req.params.kind];
+    if (!spec) return notFound(res);
+    const row = db().prepare(`SELECT id, ${spec[1]} AS owner FROM ${spec[0]} WHERE id = ?`).get(req.params.id);
+    if (!row) return notFound(res);
+    return res.json({ kind: req.params.kind, id: row.id, [spec[1]]: row.owner ?? null });
   });
   app.get("/api/commitments/:id", (req, res) => {
     const out = commitments.getCommitment(req.params.id);

@@ -23,3 +23,7 @@ CRM personal local (puerto 5182, id `people`): quién es cada persona, qué sabe
 ## Skills
 
 El puente MCP entrega las skills copiadas junto a los datos mediante `skills_list`, `skill_read`, instrucciones de conexión y prompts `skill-<slug>`. La copia completa de Node commons se sincroniza desde el Hub. `export_interactions` conserva todos los registros en JSON y CSV por HTTP y MCP; las búsquedas normales mantienen su límite y paginación.
+
+## Open by URI
+
+`faustus-plugin.json` → `x-family.open` (7 patterns): `person/<id>` → `#/personas/<id>`, `context/<id>` → `#/contextos/<id>`; `commitment`, `gift`, `alias`, `fact` and `context-item` → `#/abrir/<kind>/<id>` (`App.jsx` `OpenItem` asks `GET /api/locate/<kind>/<id>` for `person_id` or `context_id` and replaces the address with that page plus `?marcar=<kind>-<id>`; a commitment without a person opens `#/compromisos`). `useMarkFromRoute` waits for the element with that `data-ref` and marks it (`.item-marked`). The hash router now reads `?query` apart from the path and decodes the id. Tests: `tests/open-uri.test.js` (runs the Hub's own resolver when the Hub repo sits next to this one).

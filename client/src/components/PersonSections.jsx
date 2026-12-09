@@ -24,7 +24,7 @@ export function FactsSection({ person, reload, notify }) {
       {person.facts.length ? (
         <ul className="mb-3 divide-y" style={{ borderColor: "var(--line)" }}>
           {person.facts.map((f) => (
-            <li key={f.id} className="flex items-start justify-between gap-2 py-2 text-[13px]">
+            <li key={f.id} className="flex items-start justify-between gap-2 py-2 text-[13px]" data-ref={`fact-${f.id}`}>
               <div><span className="font-semibold">{f.key}:</span> {f.value}</div>
               <button type="button" className="btn-link shrink-0" style={{ color: "var(--danger-ink)" }} onClick={() => remove(f.id)}>Borrar</button>
             </li>
@@ -56,7 +56,7 @@ export function AliasesSection({ person, reload, notify }) {
       {person.aliases.length ? (
         <ul className="mb-3 divide-y" style={{ borderColor: "var(--line)" }}>
           {person.aliases.map((a) => (
-            <li key={a.id} className="flex items-center justify-between gap-2 py-2 text-[13px]">
+            <li key={a.id} className="flex items-center justify-between gap-2 py-2 text-[13px]" data-ref={`alias-${a.id}`}>
               <div><span className="chip">{ALIAS_KINDS[a.kind] || a.kind}</span> <span className="ml-1">{a.value}</span></div>
               <button type="button" className="btn-link shrink-0" style={{ color: "var(--danger-ink)" }} onClick={() => remove(a.id)}>Borrar</button>
             </li>
@@ -234,7 +234,7 @@ export function GiftsSection({ person, notify }) {
       {gifts === null ? <p className="help">Cargando…</p> : open.length ? (
         <ul className="mb-3 divide-y" style={{ borderColor: "var(--line)" }} data-testid="gift-list">
           {open.map((g) => (
-            <li key={g.id} className="flex flex-wrap items-center gap-2 py-2 text-[13px]">
+            <li key={g.id} className="flex flex-wrap items-center gap-2 py-2 text-[13px]" data-ref={`gift-${g.id}`}>
               <span className="flex-1 min-w-[160px]">
                 {g.url ? <a href={g.url} target="_blank" rel="noreferrer noopener" className="btn-link">{g.idea}</a> : g.idea}
                 {g.budget !== null && <span className="help"> · hasta {g.budget} €</span>}
@@ -253,7 +253,7 @@ export function GiftsSection({ person, notify }) {
           <summary className="help cursor-pointer">{closed.length} regaladas o descartadas</summary>
           <ul className="mt-2 divide-y" style={{ borderColor: "var(--line)" }}>
             {closed.map((g) => (
-              <li key={g.id} className="flex items-center gap-2 py-2 text-[13px]" style={{ opacity: 0.6 }}>
+              <li key={g.id} className="flex items-center gap-2 py-2 text-[13px]" style={{ opacity: 0.6 }} data-ref={`gift-${g.id}`}>
                 <span className="flex-1">{g.idea}</span>
                 <span className="chip">{g.status === "bought" ? "Regalada" : "Descartada"}</span>
                 <button type="button" className="btn-link shrink-0" onClick={() => setStatus(g, "idea", "Idea recuperada.")}>Recuperar</button>

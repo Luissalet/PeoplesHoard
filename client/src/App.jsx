@@ -22,8 +22,57 @@ const AppContext = createContext(null);
 export const useApp = () => useContext(AppContext);
 
 function readRoute() {
-  const parts = window.location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
-  return { path: parts[0] || "personas", param: parts[1] || null };
+  const [path, query = ""] = window.location.hash.replace(/^#\/?/, "").split("?");
+  const parts = path.split("/").filter(Boolean).map((part) => { try { return decodeURIComponent(part); } catch { return part; } });
+  return { path: parts[0] || "personas", param: parts[1] || null, sub: parts[2] || null, query: new URLSearchParams(query) };
+}
+
+/** #/abrir/<kind>/<id> (what a hoard://people/<kind>/<id> URI opens when the URI does not carry its person): asks who owns the
+ * item and opens that page with the item marked (?marcar=<kind>-<id>). */
+function OpenItem({ kind, id }) {
+  const [missing, setMissing] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api.locate(kind, id)
+      .then((r) => {
+        if (!live) return;
+        const mark = `?marcar=${encodeURIComponent(`${kind}-${id}`)}`;
+        if (r.context_id) window.location.replace(`#/contextos/${encodeURIComponent(r.context_id)}${mark}`);
+        else if (r.person_id) window.location.replace(`#/personas/${encodeURIComponent(r.person_id)}${mark}`);
+        else window.location.replace(`#/compromisos${mark}`);
+      })
+      .catch(() => { if (live) setMissing(true); });
+    return () => { live = false; };
+  }, [kind, id]);
+  return <p className="help p-8" role={missing ? "alert" : "status"}>{missing ? "Ese elemento ya no existe." : "Buscando…"}</p>;
+}
+
+/** ?marcar=<kind>-<id>: once the page shows the element with that data-ref, mark it and bring it into view (waits up to 8 s). */
+function useMarkFromRoute(route) {
+  const target = route.query.get("marcar");
+  useEffect(() => {
+    if (!target) return undefined;
+    let done = false;
+    const apply = () => {
+      const el = [...document.querySelectorAll("[data-ref]")].find((node) => node.getAttribute("data-ref") === target);
+      if (!el || done) return;
+      done = true;
+      document.querySelectorAll(".item-marked").forEach((node) => { node.classList.remove("item-marked"); node.removeAttribute("aria-current"); });
+      el.classList.add("item-marked");
+      el.setAttribute("aria-current", "true");
+      el.setAttribute("tabindex", "-1");
+      el.focus({ preventScroll: true });
+      el.scrollIntoView({ block: "center", behavior: "instant" });
+      // sections that load after it (history, related, brief) move it: bring it back while the page settles
+      for (const ms of [300, 800, 1500]) timers.push(setTimeout(() => { if (el.isConnected) el.scrollIntoView({ block: "center", behavior: "instant" }); }, ms));
+    };
+    const timers = [];
+    const observer = new MutationObserver(apply);
+    observer.observe(document.body, { childList: true, subtree: true });
+    apply();
+    const stop = setTimeout(() => observer.disconnect(), 8000);
+    return () => { observer.disconnect(); clearTimeout(stop); timers.forEach(clearTimeout); };
+  }, [target, route.path, route.param]);
 }
 
 function useHashRoute() {
@@ -46,6 +95,7 @@ function Icon({ d }) {
 
 export default function App() {
   const route = useHashRoute();
+  useMarkFromRoute(route);
   const [state, setState] = useState(null);
   const [error, setError] = useState(null);
   const [toast, setToast] = useState(null);
@@ -65,7 +115,8 @@ export default function App() {
   const value = useMemo(() => ({ ...(state || {}), ready: !!state, refresh, notify }), [state, refresh, notify]);
 
   let content = null;
-  if (route.path === "personas" && route.param) content = <Persona key={route.param} id={route.param} />;
+  if (route.path === "abrir" && route.param && route.sub) content = <OpenItem key={`${route.param}/${route.sub}`} kind={route.param} id={route.sub} />;
+  else if (route.path === "personas" && route.param) content = <Persona key={route.param} id={route.param} />;
   else if (route.path === "agenda") content = <Agenda />;
   else if (route.path === "compromisos") content = <Compromisos />;
   else if (route.path === "contextos" && route.param) content = <Contexto key={route.param} id={route.param} />;

@@ -9,6 +9,7 @@ English version: [`README.md`](README.md).
 People's Hoard es una pequeña aplicación web (Express + React) que funciona como una agenda con memoria. De cada persona guarda círculos, apodos y alias, cumpleaños y fechas especiales, datos libres, una línea de contactos, recordatorios, ideas de regalo y los compromisos entre vosotros. Te dice a quién has descuidado, qué vence y qué decir cuando os veáis.
 
 La app funciona por sí sola y ofrece los mismos datos a un asistente por MCP. El hub de la familia añade la sincronización de correo, la importación automática de actas, la preparación y extracción con el modelo y el resumen diario. Faustus puede entregar lotes de mensajes para procesarlos. La interfaz está en español.
+- Abrir por URI: el manifiesto declara `x-family.open`, así que el hub abre una persona (`#/personas/<id>`) o un contexto (`#/contextos/<id>`), y un compromiso, idea de regalo, alias, dato o elemento de contexto con `#/abrir/<tipo>/<id>`, que pregunta a `GET /api/locate/<tipo>/<id>` qué página lo muestra y la abre con el elemento marcado (`?marcar=<tipo>-<id>`).
 
 ## Qué hace
 
