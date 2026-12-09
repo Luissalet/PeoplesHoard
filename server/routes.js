@@ -26,6 +26,7 @@ import { nudgesReport, nudgeSweep, nudgesEnabled, setNudgesEnabled, coolingDays,
 import { prepareToMeet } from "./prepare.js";
 import { whatsappLastContact, setWhatsappLastContact } from "./whatsapp.js";
 import * as contexts from "./contexts.js";
+import * as knowledge from "./mopple-shadow.js";
 
 // Express 4 does not catch a rejected promise: hand it to the error handler.
 const asyncRoute = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
@@ -54,7 +55,7 @@ export function installRoutes(app, { version, dataDirConfigured }) {
     res.send(file.text);
   });
   app.get("/api/health", (req, res) => {
-    res.json({ service: "peoples-hoard", version, dataDirConfigured, hoard_link: family.healthBlock() });
+    res.json({ service: "peoples-hoard", version, dataDirConfigured, hoard_link: family.healthBlock(), knowledge: knowledge.summary() });
   });
 
   app.get("/api/state", (req, res) => {
@@ -292,11 +293,13 @@ export function installRoutes(app, { version, dataDirConfigured }) {
   app.post("/api/mail-sync", asyncRoute(async (req, res) => res.json({ result: await runMailSync({ force: !!(req.body || {}).force }), sync: mailSyncStatus() })));
   const settings = () => ({
     gift_days_before: gifts.giftDaysBefore(), mail_sync: mailSyncEnabled(), nudges: nudgesEnabled(), cooling_days: coolingDays(),
-    whatsapp_last_contact: whatsappLastContact(),
+    whatsapp_last_contact: whatsappLastContact(), knowledge: knowledge.summary(),
   });
   app.get("/api/settings", (req, res) => res.json({ ...settings(), public_url: getPublicUrl() }));
   app.post("/api/settings", (req, res) => {
     const body = req.body || {};
+    // knowledge: { backend: "local" | "shadow" | "mopple" }, validated before anything is stored
+    if (body.knowledge !== undefined) knowledge.setBackend(body.knowledge);
     if (body.gift_days_before !== undefined) gifts.setGiftDaysBefore(body.gift_days_before);
     if (body.mail_sync !== undefined) setMailSyncEnabled(body.mail_sync);
     if (body.nudges !== undefined) setNudgesEnabled(body.nudges);
