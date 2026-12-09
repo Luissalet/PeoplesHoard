@@ -97,20 +97,20 @@ test("a note or a phone number in the query fails this test (the guard on what l
   assert.deepEqual(Object.keys(args.scope), ["sphere"]);
 });
 
-test("an archived person is private: the memory is not asked", async () => {
+test("an archived person is declined on purpose: the memory is not asked", async () => {
   hub.state.tools[RECALL] = () => ({ hits: [hit("hoard://links/link/7", "No debería verse")] });
   const r = await s.call("GET", `/api/family/related?uri=${encodeURIComponent(personUri(archived.id))}&title=x`);
   assert.equal(r.status, 200);
-  assert.deepEqual([r.body.ok, r.body.items, r.body.reason], [true, [], "private"]);
+  assert.deepEqual([r.body.ok, r.body.items, r.body.reason, r.body.detail], [false, [], "declined", "archived"]);
   assert.equal(recalls().length, 0);
 });
 
-test("no person, an unknown person or a URI of another app asks nothing", async () => {
+test("no person, an unknown person or a URI of another app asks nothing and is declined (no Retry)", async () => {
   hub.state.tools[RECALL] = () => ({ hits: [] });
   for (const qs of ["title=Ulpiano", "uri=hoard%3A%2F%2Fpeople%2Fperson%2Fnadie", "uri=hoard%3A%2F%2Flinks%2Flink%2F7&title=Ulpiano"]) {
     const r = await s.call("GET", `/api/family/related?${qs}`);
-    assert.equal(r.status, 404, qs);
-    assert.equal(r.body.reason, "unknown_person");
+    assert.equal(r.status, 200, qs);
+    assert.deepEqual([r.body.ok, r.body.reason, r.body.detail], [false, "declined", "unknown_person"], qs);
   }
   assert.equal(recalls().length, 0);
 });
@@ -154,10 +154,11 @@ test("the routes sit behind the request guard", async () => {
 
 test("the person card mounts <hoard-related> with the URI only, and marks an archived person private", () => {
   const html = renderToStaticMarkup(createElement(FamilyRelated, { person: ulpiano }));
-  assert.match(html, /<hoard-related uri="hoard:\/\/people\/person\/[^"]+" lang="es" limit="6"><\/hoard-related>/);
+  assert.match(html, /<hoard-related uri="hoard:\/\/people\/person\/[^"]+" lang="es" limit="6" private-label="Persona archivada: no se consulta en la familia\."><\/hoard-related>/);
   assert.ok(!html.includes("data-private"));
   for (const word of ["Ulpiano", "Ulpi", "Zebraquark"]) assert.ok(!html.includes(word), word);
-  assert.deepEqual(Object.keys(relatedAttributes(ulpiano)), ["uri", "lang", "limit"]);
+  assert.deepEqual(Object.keys(relatedAttributes(ulpiano)), ["uri", "lang", "limit", "private-label"]);
+  assert.ok(!/ title=/.test(html) && !html.includes(" key="));
   const hidden = renderToStaticMarkup(createElement(FamilyRelated, { person: { ...ulpiano, archived: true } }));
   assert.match(hidden, /data-private=""/);
   const page = fs.readFileSync(new URL("../client/src/pages/Persona.jsx", import.meta.url), "utf8");

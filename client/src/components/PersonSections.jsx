@@ -7,6 +7,7 @@ import { Field, useAction } from "./ui.jsx";
 import { CHANNELS, ALIAS_KINDS, REMINDER_KINDS, dateLabel, dateTimeLabel } from "../format.js";
 import { useCopilotContext, useCopilotRefresh } from "../copilot-hooks.js";
 import { interactionBody, interactionTime } from "../interaction-time.js";
+import { FamilyLinks } from "../family-links.js";
 
 export function FactsSection({ person, reload, notify }) {
   const [form, setForm] = useState({ key: "", value: "" });
@@ -115,7 +116,7 @@ export function InteractionsSection({ person, reload, notify }) {
                 <div>
                   <span className="chip">{CHANNELS[i.channel] || i.channel}</span>{" "}
                   <span className="help">{dateTimeLabel(i.at)}</span>
-                  {i.summary && <p className="mt-1 text-[13px]">{i.summary}</p>}
+                  {i.summary && <FamilyLinks text={i.summary} off={!!person.archived} className="mt-1 text-[13px] break-words" />}
                 </div>
                 <button type="button" className="btn-link shrink-0" style={{ color: "var(--danger-ink)" }} onClick={() => remove(i.id)}>Borrar</button>
               </div>

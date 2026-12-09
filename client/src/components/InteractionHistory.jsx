@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { Field } from "./ui.jsx";
+import { FamilyLinks } from "../family-links.js";
 import { historyQuery } from "../history-filters.js";
 import { useCopilotContext, useCopilotRefresh } from "../copilot-hooks.js";
 
@@ -99,7 +100,7 @@ export default function InteractionHistory({ visible }) {
     {result?.interactions.length > 0 && <ol className="mt-4 divide-y" style={{ borderColor: "var(--line)" }}>{result.interactions.map((row) => <li key={row.id} className="min-w-0 py-4 first:pt-0">
       <div className="flex flex-wrap items-baseline justify-between gap-2"><a className="font-semibold break-words" href={`#/personas/${row.person_id}`}>{row.person_name}</a><time className="help" dateTime={row.at}>{momentLabel(row.at)}</time></div>
       <p className="help mt-1">{channels[row.channel] || row.channel} · {sources[row.source] || row.source}{row.person_archived ? " · Persona archivada" : ""}</p>
-      <p className="mt-2 whitespace-pre-wrap break-words">{row.summary || "Sin resumen registrado."}</p>
+      <FamilyLinks text={row.summary || "Sin resumen registrado."} off={!!row.person_archived} className="mt-2 whitespace-pre-wrap break-words" />
     </li>)}</ol>}
     {result && <div className="mt-4 flex flex-wrap gap-3"><button className="btn" type="button" disabled={busy || result.offset === 0} onClick={() => search({ ...applied, offset: Math.max(0, result.offset - result.limit) })}>Anteriores</button><button className="btn" type="button" disabled={busy || !result.has_more} onClick={() => search({ ...applied, offset: result.offset + result.limit })}>Siguientes</button></div>}
   </section>;

@@ -9,6 +9,7 @@ import { FactsSection, AliasesSection, InteractionsSection, RemindersSection, Gi
 import { DatesSection, PreparePanel } from "../components/CrmExtras.jsx";
 import { daysAgoLabel, birthdayLabel } from "../format.js";
 import { FamilyRelated } from "../family-related.js";
+import { FamilyLinksOf } from "../family-links.js";
 
 function HeaderForm({ person, onSave, onCancel, busy }) {
   const fromPerson = (p) => ({
@@ -264,6 +265,7 @@ export default function Persona({ id }) {
             onBlur={saveSummary}
             placeholder="Un párrafo: quién es esta persona."
           />
+          <FamilyLinksOf text={summaryDraft ?? person.summary} label="Enlaces del resumen" off={!!person.archived} />
         </Section>
         <Section title="Notas">
           <textarea
@@ -274,6 +276,7 @@ export default function Persona({ id }) {
             onBlur={saveNotes}
             placeholder="Notas libres en markdown."
           />
+          <FamilyLinksOf text={notesDraft ?? person.notes} label="Enlaces de las notas" off={!!person.archived} />
         </Section>
       </div>
 

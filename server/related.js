@@ -6,7 +6,7 @@
 // family memory's importer files People in (personal), whatever `scope` the request carries. An archived person is
 // private: the memory is not asked (the page marks the block with data-private as well, so it does not even ask here).
 import {
-  related, openTarget, relatedScript, RELATED_PATH, OPEN_SUFFIX, SCRIPT_PATH, DEFAULT_LIMIT, MAX_LIMIT,
+  related, openTarget, relatedScript, declined, RELATED_PATH, OPEN_SUFFIX, SCRIPT_PATH, DEFAULT_LIMIT, MAX_LIMIT,
 } from "./hoard-commons/fam-related.js";
 import { getPerson } from "./people.js";
 import { personIdOf, personUri, SCOPE } from "./mopple-shadow.js";
@@ -14,7 +14,6 @@ import { personIdOf, personUri, SCOPE } from "./mopple-shadow.js";
 export { RELATED_PATH, OPEN_SUFFIX, SCRIPT_PATH };
 export const RELATED_SCOPE = Object.freeze({ ...SCOPE });
 
-const empty = (reason) => ({ ok: true, items: [], apps: [], terms: [], took_ms: 0, reason });
 const one = (v) => (Array.isArray(v) ? v[0] : v);
 
 /** The whole question about `person` sent to the family memory: its URI, the name as title, the nickname as the only text. */
@@ -38,8 +37,10 @@ export function installPersonRelated(app, { ask = related, open = openTarget, ti
   app.get(RELATED_PATH, async (req, res) => {
     res.set("Cache-Control", "no-store");
     const person = personOfRequest(req.query || {});
-    if (!person) return res.status(404).json({ ...empty("unknown_person"), ok: false });
-    if (person.archived) return res.json(empty("private"));
+    // refused on purpose (the element stays silent, with its private-label, and offers no Retry): nobody named, or an
+    // archived person (private: the memory is not asked)
+    if (!person) return res.json(declined("unknown_person"));
+    if (person.archived) return res.json(declined("archived"));
     const wanted = Number(one(req.query.limit));
     const limit = Number.isFinite(wanted) && wanted > 0 ? Math.min(MAX_LIMIT, Math.trunc(wanted)) : DEFAULT_LIMIT;
     res.json(await ask({ ...relatedQuery(person), limit, timeoutS }));
