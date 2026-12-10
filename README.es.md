@@ -47,6 +47,7 @@ La app funciona por sí sola y ofrece los mismos datos a un asistente por MCP. E
 **Agenda de la familia**
 - **Hoy** reúne vencidos, tareas del día, fechas señaladas y seguimientos. Desde ahí se crean y completan recordatorios y se aplazan o reactivan contactos.
 - La agenda recibe los hitos que envían otras apps (plazos, citas, revisiones) y devuelve a su origen los cambios hechos aquí. Las citas se buscan por texto y estado, se les cambia inicio y fin, se exportan con horas y enlaces y generan recordatorios con el enlace a su origen.
+- **Compromisos de reuniones**: cada compromiso firme del acta de Talos llega como una sola cita, identificada por la dirección y la clave de origen, y se une al contacto que nombra cuando exactamente un contacto tiene ese nombre o apodo (nunca por parecido). Una petición repetida devuelve el recibo guardado; una fecha corregida mueve la misma cita. Si la mueves o la cierras aquí, vuelve a Talos, que actualiza el acta y el plazo de Kafka. La cita abre el punto exacto del acta.
 - Recordatorios repetidos y reprogramables desde su fila; los seguimientos de contactos se reprograman en todas las agendas. Los envíos que quedaron pendientes se reanudan solos.
 - Cada entrada abre su registro exacto en la app de origen. Una persona o un contexto muestra los registros relacionados de la familia.
 

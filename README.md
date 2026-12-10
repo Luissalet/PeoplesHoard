@@ -47,6 +47,7 @@ The app works on its own and exposes the same data to an assistant through MCP. 
 **Family agenda**
 - **Today** gathers overdue items, today's tasks, special dates and follow-ups. From there you create and complete reminders and postpone or reactivate contacts.
 - The agenda receives milestones sent by other apps (deadlines, appointments, reviews) and returns changes made here to their source. Appointments are searchable by text and state, their start and end can be edited, they export with times and links and they create reminders that link back to their origin.
+- **Meeting commitments**: each firm commitment of Talos's minutes arrives as one appointment, keyed by its origin address and key, and is tied to the contact it names when exactly one contact has that name or nickname (never a guess). A repeated request returns the saved receipt; a corrected date moves the same appointment. Moving or closing it here goes back to Talos, which updates the minutes and the deadline in Kafka. The appointment opens the exact item of the minutes.
 - Repeating reminders can be rescheduled from their row; contact follow-ups are rescheduled across agendas. Pending deliveries resume on their own.
 - Each entry opens its exact record in the source app. A person or a context shows related family records.
 
