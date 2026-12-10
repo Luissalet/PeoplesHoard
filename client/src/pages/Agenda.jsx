@@ -86,6 +86,48 @@ function MilestoneRow({ item, today, busy, onUpdate, onSaveReminder }) {
   </li>;
 }
 
+const foldMilestoneText = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const arrivalMarker = () => new URLSearchParams(window.location.hash.split("?")[1]).get("marcar");
+
+function MilestoneArchive({ items, today, busy, onUpdate, onSaveReminder }) {
+  const [query, setQuery] = useState("");
+  const [state, setState] = useState("all");
+  const [arrival, setArrival] = useState(arrivalMarker);
+  useEffect(() => {
+    const change = () => setArrival(arrivalMarker());
+    window.addEventListener("hashchange", change);
+    return () => window.removeEventListener("hashchange", change);
+  }, []);
+  const words = foldMilestoneText(query.trim()).split(/\s+/).filter(Boolean);
+  const filtered = items.filter((item) => {
+    if (arrival === `reminder-${item.id}`) return true;
+    const matchesState = state === "all" || (state === "unsent"
+      ? ["pending", "failed"].includes(item.delivery?.status) : item.state === state);
+    if (!matchesState) return false;
+    const text = foldMilestoneText([item.caption, item.key, item.origin.uri, item.origin.locator].join(" "));
+    return words.every((word) => text.includes(word));
+  });
+  return <Section className="mb-4" title="Otros hitos de la familia">
+    <div className="mb-2 flex flex-wrap items-end gap-2" role="search" aria-label="Hitos de la familia">
+      <Field label="Buscar otros hitos" className="min-w-0 flex-1 basis-44">
+        <input type="search" className="field field-sm" value={query} onChange={(event) => setQuery(event.target.value)} />
+      </Field>
+      <Field label="Estado del hito">
+        <select className="field field-sm" value={state} onChange={(event) => setState(event.target.value)}>
+          <option value="all">Todos</option>
+          <option value="planned">Previstos</option>
+          <option value="done">Completados</option>
+          <option value="cancelled">Cancelados</option>
+          <option value="unsent">Pendientes de confirmación</option>
+        </select>
+      </Field>
+    </div>
+    {filtered.length ? <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
+      {filtered.map((item) => <MilestoneRow key={item.id} item={item} today={today} busy={busy} onUpdate={onUpdate} onSaveReminder={onSaveReminder} />)}
+    </ul> : <Empty text="Ningún hito coincide con los filtros." />}
+  </Section>;
+}
+
 function ReminderCapture({ today, milestone, busy, onSave, onCancel }) {
   const [text, setText] = useState(milestone?.caption ?? "");
   const [due, setDue] = useState(() => {
@@ -299,11 +341,8 @@ export default function Agenda() {
       {capturing && <ReminderCapture today={report.as_of} busy={busy} onSave={saveReminder} onCancel={() => setCapturing(false)} />}
       <DailyAgenda items={report.daily} milestones={milestones} today={report.as_of} busy={busy} onContact={talkedToday} onDefer={deferContact}
         onReminder={completeReminder} onCommitment={finishCommitment} onMilestone={updateMilestone} onSaveReminder={saveReminder} />
-      {otherMilestones.length > 0 && <Section className="mb-4" title="Otros hitos de la familia">
-        <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
-          {otherMilestones.map((item) => <MilestoneRow key={item.id} item={item} today={report.as_of} busy={busy} onUpdate={updateMilestone} onSaveReminder={saveReminder} />)}
-        </ul>
-      </Section>}
+      {otherMilestones.length > 0 && <MilestoneArchive items={otherMilestones} today={report.as_of} busy={busy}
+        onUpdate={updateMilestone} onSaveReminder={saveReminder} />}
       {report.deferred_followups.length > 0 && <Section className="mb-4" title="Seguimientos aplazados">
         <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
           {report.deferred_followups.map((item) => <li key={item.person_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13px]">
