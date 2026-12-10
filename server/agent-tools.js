@@ -159,7 +159,7 @@ export const TOOLS = [
 
   tool(
     "add_reminder",
-    "Create a reminder due on a date, optionally tied to a person.\nSinónimos: recuérdame, avísame el, recordatorio para, apunta para recordar",
+    "Create a reminder due on a date, optionally tied to a person.\nUse kind weekly or fortnightly for a repeating reminder.\nSinónimos: recuérdame, avísame el, recordatorio semanal, apunta para recordar",
     z.object({
       person: z.string().trim().max(200).optional(),
       due: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Usa YYYY-MM-DD."),
@@ -174,11 +174,11 @@ export const TOOLS = [
 
   tool(
     "complete_reminder",
-    "Mark a reminder as done by id.\nSinónimos: ya lo hice, hecho, completado, marca el recordatorio",
-    z.object({ id: z.string().min(1) }),
+    "Mark a reminder as done by id.\nA repeating reminder advances to its next occurrence. Pass the due date you are completing to finish an occurrence early or retry safely.\nSinónimos: ya lo hice, hecho, completado, marca el recordatorio",
+    z.object({ id: z.string().min(1), due: reminders.reminderPatch.shape.due }),
     { idempotentHint: true },
-    ({ id }) => {
-      const reminder = reminders.completeReminder(id);
+    ({ id, due }) => {
+      const reminder = reminders.completeReminder(id, due);
       if (!reminder) fail("Ese recordatorio no existe.", { status: 404 });
       return { reminder };
     },
@@ -212,8 +212,8 @@ export const TOOLS = [
 
   tool("agenda_remind_about_milestone",
     "Create a reminder attached to a family milestone's origin.\nDefaults to the appointment title and the day before, or today if the day before has passed.\nSinónimos: recuérdame la cita, recordatorio del acuerdo, avísame de la reserva",
-    z.object({ id: z.string(), due: reminders.reminderPatch.shape.due, text: reminders.reminderPatch.shape.text }),
-    {}, ({ id, due, text }) => ({ reminder: reminders.createReminder({ milestone_id: id, due, text }) })),
+    z.object({ id: z.string(), due: reminders.reminderPatch.shape.due, text: reminders.reminderPatch.shape.text, kind: reminders.reminderPatch.shape.kind }),
+    {}, ({ id, due, text, kind }) => ({ reminder: reminders.createReminder({ milestone_id: id, due, text, kind }) })),
 
   tool(
     "list_people",

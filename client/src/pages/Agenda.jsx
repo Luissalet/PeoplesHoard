@@ -26,6 +26,7 @@ const DAILY_LABELS = {
 
 const milestoneDate = new Intl.DateTimeFormat("es-ES", { dateStyle: "medium", timeStyle: "short" });
 const milestoneStates = { planned: "Previsto", done: "Hecho", cancelled: "Cancelado" };
+const recurrence = { weekly: "Cada semana", fortnightly: "Cada dos semanas" };
 
 function localDateTimeValue(value) {
   const date = new Date(value);
@@ -130,6 +131,7 @@ function MilestoneArchive({ items, today, busy, onUpdate, onSaveReminder }) {
 
 function ReminderCapture({ today, milestone, busy, onSave, onCancel }) {
   const [text, setText] = useState(milestone?.caption ?? "");
+  const [kind, setKind] = useState("custom");
   const [due, setDue] = useState(() => {
     if (!milestone) return today;
     const previous = new Date(milestone.start);
@@ -137,9 +139,9 @@ function ReminderCapture({ today, milestone, busy, onSave, onCancel }) {
     return [localDateTimeValue(previous).slice(0, 10), today].sort().at(-1);
   });
   return (
-    <form className={milestone ? "grid items-end gap-2 pt-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]" : "panel mb-4 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]"} onSubmit={async (event) => {
+    <form className={`grid items-end gap-2 md:grid-cols-[minmax(0,1fr)_auto_auto_auto] ${milestone ? "pt-2" : "panel mb-4"}`} onSubmit={async (event) => {
       event.preventDefault();
-      if (await onSave({ text, due, ...(milestone && { milestone_id: milestone.id }) })) onCancel();
+      if (await onSave({ text, due, kind, ...(milestone && { milestone_id: milestone.id }) })) onCancel();
     }}>
       <Field label="Recordatorio" help={milestone ? undefined : "Puedes pegar un enlace de la familia."}>
         <input className="field" value={text} onChange={(event) => setText(event.target.value)} required autoFocus />
@@ -147,12 +149,25 @@ function ReminderCapture({ today, milestone, busy, onSave, onCancel }) {
       <Field label="Fecha">
         <input className="field" type="date" value={due} onChange={(event) => setDue(event.target.value)} required />
       </Field>
+      <Field label="Repetición">
+        <select className="field" value={kind} onChange={(event) => setKind(event.target.value)}>
+          <option value="custom">Una vez</option>
+          {Object.entries(recurrence).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </Field>
       <div className="flex flex-wrap gap-2">
         <button type="submit" className="btn btn-primary" disabled={busy}>Guardar recordatorio</button>
         <button type="button" className="btn" onClick={onCancel}>Cancelar</button>
       </div>
     </form>
   );
+}
+
+function ReminderActions({ item, kind, busy, onComplete, onStopRepeat }) {
+  return <div className="flex flex-wrap items-center gap-2">
+    <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onComplete(item.id, item.due)}>Hecho</button>
+    {recurrence[kind] && <button type="button" className="btn-link" disabled={busy} onClick={() => onStopRepeat(item.id)}>Dejar de repetir</button>}
+  </div>;
 }
 
 function ContactActions({ item, busy, onContact, onDefer }) {
@@ -173,7 +188,7 @@ function ContactActions({ item, busy, onContact, onDefer }) {
   );
 }
 
-function DailyAgenda({ items, milestones, today, busy, onContact, onDefer, onReminder, onCommitment, onMilestone, onSaveReminder }) {
+function DailyAgenda({ items, milestones, today, busy, onContact, onDefer, onReminder, onStopRepeat, onCommitment, onMilestone, onSaveReminder }) {
   return (
     <Section title="Hoy" className="mb-4">
       {items.length ? (
@@ -193,10 +208,11 @@ function DailyAgenda({ items, milestones, today, busy, onContact, onDefer, onRem
                     {item.direction && ` · ${DIRECTION_LABELS[item.direction]}`}
                     {item.person_name && <> · {item.kind === "reminder" && person ? <a href={person} className="btn-link">{item.person_name}</a> : item.person_name}</>}
                     {item.due && ` · ${dateLabel(item.due)}`}
+                    {recurrence[item.reminder_kind] && ` · ${recurrence[item.reminder_kind]}`}
                   </div>
                   {item.origin && <OriginLink source={item.origin} />}
                 </div>
-                {item.kind === "reminder" && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onReminder(item.id)}>Hecho</button>}
+                {item.kind === "reminder" && <ReminderActions item={item} kind={item.reminder_kind} busy={busy} onComplete={onReminder} onStopRepeat={onStopRepeat} />}
                 {item.kind === "commitment" && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onCommitment(item.id)}>Cumplido</button>}
                 {item.kind === "followup" && <ContactActions item={item} busy={busy} onContact={onContact} onDefer={onDefer} />}
               </li>
@@ -263,8 +279,15 @@ export default function Agenda() {
     if (out) load();
     return !!out;
   };
-  const completeReminder = async (id) => {
-    const out = await run(() => api.reminders.update(id, { done: true }), "Recordatorio completado.");
+  const completeReminder = async (id, due) => {
+    const out = await run(() => api.reminders.update(id, { done: true, expected_due: due }));
+    if (out) {
+      notify({ kind: "ok", text: recurrence[out.kind] ? `Siguiente recordatorio el ${dateLabel(out.due)}.` : "Recordatorio completado." });
+      load();
+    }
+  };
+  const stopRepeat = async (id) => {
+    const out = await run(() => api.reminders.update(id, { kind: "custom" }), "Repetición desactivada.");
     if (out) load();
   };
   const saveReminder = async (data) => {
@@ -340,7 +363,7 @@ export default function Agenda() {
       {agendaFailure}
       {capturing && <ReminderCapture today={report.as_of} busy={busy} onSave={saveReminder} onCancel={() => setCapturing(false)} />}
       <DailyAgenda items={report.daily} milestones={milestones} today={report.as_of} busy={busy} onContact={talkedToday} onDefer={deferContact}
-        onReminder={completeReminder} onCommitment={finishCommitment} onMilestone={updateMilestone} onSaveReminder={saveReminder} />
+        onReminder={completeReminder} onStopRepeat={stopRepeat} onCommitment={finishCommitment} onMilestone={updateMilestone} onSaveReminder={saveReminder} />
       {otherMilestones.length > 0 && <MilestoneArchive items={otherMilestones} today={report.as_of} busy={busy}
         onUpdate={updateMilestone} onSaveReminder={saveReminder} />}
       {report.deferred_followups.length > 0 && <Section className="mb-4" title="Seguimientos aplazados">
@@ -392,10 +415,11 @@ export default function Agenda() {
                     {r.origin && <OriginLink source={r.origin} />}
                     <div className="help">
                       {dateLabel(r.due)}
+                      {recurrence[r.kind] && ` · ${recurrence[r.kind]}`}
                       {r.person_name && <> · <a href={`#/personas/${r.person_id}`} style={{ color: "var(--accent)" }}>{r.person_name}</a></>}
                     </div>
                   </div>
-                  <button type="button" className="btn btn-sm shrink-0" disabled={busy} onClick={() => completeReminder(r.id)}>Hecho</button>
+                  <ReminderActions item={r} kind={r.kind} busy={busy} onComplete={completeReminder} onStopRepeat={stopRepeat} />
                 </li>
               ))}
             </ul>

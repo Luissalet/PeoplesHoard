@@ -4,9 +4,10 @@
 import { z } from "zod";
 import { db, uid, now, transaction } from "./db.js";
 import { getMilestone, recordMilestoneChange, sendMilestoneChanges } from "./milestones.js";
-import { addDays, localDate, today } from "./dates.js";
+import { addDays, daysBetween, localDate, today } from "./dates.js";
 
-export const REMINDER_KINDS = ["birthday", "followup", "custom"];
+export const reminderPeriods = { weekly: 7, fortnightly: 14 };
+export const REMINDER_KINDS = ["birthday", "followup", "custom", ...Object.keys(reminderPeriods)];
 const dueField = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Usa YYYY-MM-DD.");
 const timeField = z.string().refine((value) => Number.isFinite(Date.parse(value)));
 
@@ -21,6 +22,7 @@ export const reminderPatch = z.object({
   text: z.string().trim().min(1).max(2000).optional(),
   kind: z.enum(REMINDER_KINDS).optional(),
   done: z.boolean().optional(),
+  expected_due: dueField.optional(),
   milestone_state: z.enum(["planned", "done", "cancelled"]).optional(),
   milestone_start: timeField.optional(),
   milestone_end: timeField.nullable().optional(),
@@ -86,6 +88,14 @@ export function updateReminder(id, patch, { fromOrigin = false, waitForDelivery 
   const next = { ...current, ...data };
   if (milestone && data.milestone_state) next.done = data.milestone_state !== "planned";
   if (milestone && data.milestone_start) next.due = localDate(data.milestone_start);
+  const period = reminderPeriods[next.kind];
+  if (!milestone && data.done && period) {
+    const asOf = today();
+    if (data.expected_due ? data.expected_due !== current.due : current.due > asOf) return current;
+    const elapsed = Math.max(0, daysBetween(next.due, asOf));
+    next.due = addDays(next.due, (Math.floor(elapsed / period) + 1) * period);
+    next.done = false;
+  }
   transaction(() => {
     db().prepare("UPDATE reminders SET due = ?, text = ?, kind = ?, done = ? WHERE id = ?")
       .run(next.due, next.text, next.kind, next.done ? 1 : 0, id);
@@ -99,8 +109,8 @@ export function updateReminder(id, patch, { fromOrigin = false, waitForDelivery 
   return { ...reminder, milestone: getMilestone(id) };
 }
 
-export function completeReminder(id) {
-  return updateReminder(id, { done: true });
+export function completeReminder(id, due) {
+  return updateReminder(id, { done: true, expected_due: due });
 }
 
 export function deleteReminder(id) {

@@ -72,6 +72,7 @@ export function upcomingReport({ days = 30 } = {}) {
   const daily = [
     ...reminders.filter((r) => r.due <= from).map((r) => ({
       kind: "reminder", id: r.id, title: r.text, due: r.due, person_id: r.person_id, person_name: r.person_name,
+      reminder_kind: r.kind,
       ...(r.origin && { origin: r.origin }),
     })),
     ...commitments.filter((c) => c.due && c.due <= from).map((c) => ({
