@@ -110,6 +110,6 @@ export function FamilyRelated({ person, onCount }) {
     id: "family-related", className: "mt-4 family-related", "data-testid": "family-related",
     ...(person.archived ? { "data-private": "" } : {}),
   },
-    createElement(RELATED_TAG, relatedAttributes(person, lang)),
+    createElement(RELATED_TAG, { ...relatedAttributes(person, lang), ref: panel }),
     createElement("p", { ref: slowStatus, className: "help family-related-status", role: "status" }));
 }
