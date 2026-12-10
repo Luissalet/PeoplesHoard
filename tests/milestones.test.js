@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bootServer } from "./helpers.js";
 import { startFakeHub } from "./fake-hub.js";
+import { resumeMilestoneChanges } from "../server/milestones.js";
 import { addDays, today } from "../server/dates.js";
 
 const request = (key, day) => ({
@@ -70,4 +71,31 @@ test("moving and cancelling equal captions update the correct origins and a retr
   ]);
   assert.deepEqual(calls[0], calls[1]);
   assert.deepEqual(cancelled.delivery.result, { ...second.origin, revision: "2" });
+});
+
+test("the background pass resumes accepted changes by checking their original receipt", async (t) => {
+  const hub = await startFakeHub();
+  const before = process.env.HOARD_HUB_URL;
+  process.env.HOARD_HUB_URL = hub.url;
+  const server = await bootServer();
+  t.after(async () => {
+    await server.stop();
+    await hub.stop();
+    if (before === undefined) delete process.env.HOARD_HUB_URL;
+    else process.env.HOARD_HUB_URL = before;
+  });
+  const initial = request("background", today());
+  const { body: inserted } = await server.agent("agenda_put_milestone", initial);
+  const id = inserted.result.uri.split("/").at(-1);
+  hub.state.tools["talos.agenda_apply_change"] = ({ request_id }) => ({ status: "pending", request_id, job_id: "synthetic-job" });
+  const { body: change } = await server.agent("agenda_change_milestone", { id, state: "done" });
+  assert.equal(change.milestone.delivery.status, "pending");
+  hub.state.tools["talos.family_delivery_get"] = ({ request_id }) => ({
+    status: "done", request_id, result: { ...initial.origin, revision: "2" }, outputs: [], details: {},
+  });
+  await resumeMilestoneChanges();
+  await resumeMilestoneChanges();
+  assert.deepEqual(hub.state.calls.map(({ tool }) => tool), ["agenda_apply_change", "family_delivery_get"]);
+  const { body: agenda } = await server.call("GET", "/api/upcoming");
+  assert.deepEqual(agenda.milestones[0].delivery.result, { ...initial.origin, revision: "2" });
 });

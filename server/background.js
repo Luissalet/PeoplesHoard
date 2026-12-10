@@ -6,6 +6,7 @@ import { runMailSync, mailSyncEnabled } from "./mailsync.js";
 import { giftSweep } from "./gifts.js";
 import { nudgeSweep } from "./nudges.js";
 import { getPublicUrl } from "./agenda.js";
+import { resumeMilestoneChanges } from "./milestones.js";
 import { startBackground as every, envFlag } from "./hoard-commons/server.js";
 
 export const MAIL_INTERVAL_MS = 30 * 60 * 1000;
@@ -24,6 +25,7 @@ export function startBackground({ mailIntervalMs = MAIL_INTERVAL_MS, giftInterva
   jobs.push(every({ name: "people-gifts", intervalMs: giftIntervalMs, firstDelayMs: firstDelayMs + 5000, tick: () => giftSweep({ baseUrl: getPublicUrl() }) }));
   // switched off from Ajustes (nudges_enabled): the sweep itself returns "off"
   jobs.push(every({ name: "people-nudges", intervalMs: giftIntervalMs, firstDelayMs: firstDelayMs + 10000, tick: () => nudgeSweep({ baseUrl: getPublicUrl() }) }));
+  jobs.push(every({ name: "people-milestones", intervalMs: 30000, firstDelayMs, tick: resumeMilestoneChanges }));
   return started;
 }
 

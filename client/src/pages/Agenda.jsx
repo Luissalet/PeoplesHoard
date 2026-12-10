@@ -34,6 +34,7 @@ function MilestoneRow({ item, busy, onUpdate }) {
   const source = delivered || item.origin;
   const label = source.uri + ((source.locator || item.origin.locator) ? `#${encodeURIComponent(source.locator || item.origin.locator)}` : "");
   const status = item.delivery?.status;
+  const retrying = status === "failed" && item.delivery.retryable;
   return <li className="space-y-1 py-3 text-[13px] wrap-anywhere" data-ref={`reminder-${item.id}`} data-hoard-title={item.caption}>
     <div className="font-semibold">{item.caption}</div>
     <div className="help"><time dateTime={item.start}>{milestoneDate.format(new Date(item.start))}</time>
@@ -57,8 +58,8 @@ function MilestoneRow({ item, busy, onUpdate }) {
       <button type="submit" className="btn btn-sm btn-primary" disabled={busy}>Guardar fecha</button>
     </form>}
     {(status === "pending" || status === "failed") && <div className="help flex flex-wrap items-center gap-2" role="status">
-      {status === "pending" ? "Pendiente de confirmación en origen." : "El origen aún no ha confirmado el cambio."}
-      <button type="button" className="btn-link" disabled={busy} onClick={() => onUpdate(item.id, { retry_milestone: true })}>Reintentar envío</button>
+      {status === "pending" ? "Pendiente de confirmación en origen." : retrying ? "Cambio guardado. Se reintentará el envío." : "El origen no ha aceptado el cambio."}
+      <button type="button" className="btn-link" disabled={busy} onClick={() => onUpdate(item.id, { retry_milestone: true })}>Reintentar ahora</button>
     </div>}
   </li>;
 }
@@ -168,7 +169,8 @@ export default function Agenda() {
     });
     return () => { active = false; };
   }, [nudgesVersion]);
-  const pendingMilestone = report?.milestones?.some((item) => item.delivery?.status === "pending");
+  const pendingMilestone = report?.milestones?.some((item) => item.delivery?.status === "pending" ||
+    (item.delivery?.status === "failed" && item.delivery.retryable));
   useEffect(() => {
     if (!pendingMilestone) return undefined;
     const timer = setInterval(reloadAgenda, 1500);

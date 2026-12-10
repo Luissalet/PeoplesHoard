@@ -69,11 +69,16 @@ export function sendMilestoneChanges(id) {
       const request = JSON.parse(entry.request);
       const app = /^hoard:\/\/([^/]+)/.exec(request.payload.original.uri)?.[1];
       const previous = entry.response && JSON.parse(entry.response);
-      const response = !app ? null : previous?.status === "pending" && previous.job_id
+      const checking = previous?.status === "pending" && previous.job_id;
+      let response = !app ? null : checking
         ? await call(app, "family_delivery_get", { request_id: request.request_id }, { timeoutMs: 10000 })
         : await call(app, "agenda_apply_change", request, { timeoutMs: 10000 });
+      if (app && checking && response?.ok && response.result?.status === "missing") {
+        response = await call(app, "agenda_apply_change", request, { timeoutMs: 10000 });
+      }
       const result = response?.ok && ["done", "pending", "failed"].includes(response.result?.status)
-        ? response.result : { status: "failed", request_id: entry.request_id, code: "origin_unavailable", retryable: true };
+        ? response.result : checking ? previous
+          : { status: "failed", request_id: entry.request_id, code: "origin_unavailable", retryable: true };
       db().prepare("UPDATE agenda_change_outbox SET response = ? WHERE request_id = ?").run(JSON.stringify(result), entry.request_id);
       if (result.status !== "done") break;
     }
@@ -81,6 +86,14 @@ export function sendMilestoneChanges(id) {
   })().finally(() => sending.delete(id));
   sending.set(id, work);
   return work;
+}
+
+export async function resumeMilestoneChanges() {
+  const pending = db().prepare(`SELECT reminder_id FROM agenda_change_outbox WHERE rowid IN (
+    SELECT MIN(rowid) FROM agenda_change_outbox
+    WHERE response IS NULL OR json_extract(response, '$.status') <> 'done' GROUP BY reminder_id
+  ) AND COALESCE(json_extract(response, '$.retryable'), 1) <> 0`).all();
+  await Promise.all(pending.map(({ reminder_id }) => sendMilestoneChanges(reminder_id)));
 }
 
 export function putMilestone(request) {
