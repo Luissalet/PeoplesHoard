@@ -17,13 +17,17 @@
       "context": ["view.page", "view.filters", "view.editor", "person", "fact", "reminder", "commitment", "gift", "context"]
     },
     "open": [
-      {"uri": "hoard://people/person/{id}", "path": "/#/personas/{id}"},
-      {"uri": "hoard://people/context/{id}", "path": "/#/contextos/{id}"},
+      {"uri": "hoard://people/person/{id}", "path": "/#/personas/{id}?marcar=person-{id}"},
+      {"uri": "hoard://people/context/{id}", "path": "/#/contextos/{id}?marcar=context-{id}"},
       {"uri": "hoard://people/commitment/{id}", "path": "/#/abrir/commitment/{id}"},
       {"uri": "hoard://people/gift/{id}", "path": "/#/abrir/gift/{id}"},
       {"uri": "hoard://people/context-item/{id}", "path": "/#/abrir/context-item/{id}"},
       {"uri": "hoard://people/alias/{id}", "path": "/#/abrir/alias/{id}"},
-      {"uri": "hoard://people/fact/{id}", "path": "/#/abrir/fact/{id}"}
+      {"uri": "hoard://people/fact/{id}", "path": "/#/abrir/fact/{id}"},
+      {"uri": "hoard://people/birthday/{id}", "path": "/#/abrir/birthday/{id}"},
+      {"uri": "hoard://people/interaction/{id}", "path": "/#/abrir/interaction/{id}"},
+      {"uri": "hoard://people/reminder/{id}", "path": "/#/abrir/reminder/{id}"},
+      {"uri": "hoard://people/person-date/{id}", "path": "/#/abrir/person-date/{id}"}
     ]
   },
   "placeholders": ["PEOPLE_DIR", "APP_URL", "TOKEN_FILE"],

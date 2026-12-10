@@ -297,10 +297,14 @@ const whenWords = (n) => (n === 0 ? "hoy" : n === 1 ? "mañana" : `en ${n} días
  * The living card of one context: what is open grouped by kind, what is done, the next birthday and special dates of its
  * person, the open commitments both ways and how long since the last contact.
  */
-export function contextCard(id, { today = todayLocal(), baseUrl = "" } = {}) {
+export function contextCard(id, { today = todayLocal(), baseUrl = "", include = null } = {}) {
   const context = getContext(id);
   if (!context) return null;
   const items = listItems({ context_id: id, status: "all", limit: 2000 });
+  if (include && !items.some((item) => item.id === include)) {
+    const item = getItem(include);
+    if (item?.context_id === id) items.push(item);
+  }
   const open = items.filter((i) => i.status === "open");
   const groups = {};
   for (const kind of ITEM_KINDS) groups[kind] = open.filter((i) => i.kind === kind);

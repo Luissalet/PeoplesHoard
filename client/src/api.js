@@ -7,7 +7,9 @@ async function request(method, url, body) {
   });
   let data = null;
   try { data = await response.json(); } catch { data = null; }
-  if (!response.ok) throw new Error(data?.error || `Error ${response.status}`);
+  if (!response.ok) {
+    throw Object.assign(new Error(data?.error || `Error ${response.status}`), { status: response.status });
+  }
   return data;
 }
 
@@ -22,8 +24,8 @@ export const api = {
   people: {
     duplicates: (filter) => request("GET", `/api/people/duplicates${qs(filter)}`),
     list: (filter) => request("GET", `/api/people${qs(filter)}`),
-    get: (id) => request("GET", `/api/people/${id}`),
-    brief: (id) => request("GET", `/api/people/${id}/brief`),
+    get: (id) => request("GET", `/api/people/${encodeURIComponent(id)}`),
+    brief: (id) => request("GET", `/api/people/${encodeURIComponent(id)}/brief`),
     create: (data) => request("POST", "/api/people", data),
     update: (id, data) => request("PATCH", `/api/people/${id}`, data),
     remove: (id) => request("DELETE", `/api/people/${id}`),
@@ -76,6 +78,7 @@ export const api = {
     send: () => request("POST", "/api/nudges/send", {}),
   },
   reminders: {
+    get: (id) => request("GET", `/api/reminders/${encodeURIComponent(id)}`),
     add: (personId, data) => request("POST", `/api/people/${personId}/reminders`, data),
     addGeneral: (data) => request("POST", "/api/reminders", data),
     update: (id, data) => request("PATCH", `/api/reminders/${id}`, data),
@@ -104,7 +107,7 @@ export const api = {
   },
   contexts: {
     list: (filter) => request("GET", `/api/contexts${qs(filter)}`),
-    get: (id) => request("GET", `/api/contexts/${id}`),
+    get: (id, include) => request("GET", `/api/contexts/${encodeURIComponent(id)}${qs({ include })}`),
     ofPerson: (personId) => request("GET", `/api/people/${personId}/context`),
     create: (data) => request("POST", "/api/contexts", data),
     update: (id, data) => request("PATCH", `/api/contexts/${id}`, data),

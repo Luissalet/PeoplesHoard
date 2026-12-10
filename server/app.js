@@ -42,7 +42,7 @@ export function createApp({ dataDir, dataDirConfigured = false, serveStatic = tr
     uncappedTools: ["export_interactions"], recordCall: family.recordCall }).install(app);
   // The family agenda (birthdays, follow-ups, commitments with a day): the hub asks with this app's own token.
   family.installAgenda(app, (from, to, sphere) => agendaItems(from, to, sphere));
-  // «Related across the family» on the person card: the question is built here from the name and nickname only.
+  // «Related across the family» on the person card: the question is built here from the stored full name.
   installPersonRelated(app);
   // «Enlaces de la familia»: hoard:// URIs in the notes and the timeline open the exact place in the app that owns them
   // (resolve, describe and open relayed with this app's token; the page's script at /api/family/uri-links.js).

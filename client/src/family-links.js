@@ -42,7 +42,7 @@ function Enhanced({ tag, off, children, ...props }) {
     if (off) return undefined;
     let live = true;
     let handle = null;
-    loadUriLinks().then((links) => { if (live && links && ref.current) handle = links.enhance(ref.current, { lang: "es" }); });
+    loadUriLinks().then((links) => { if (live && links && ref.current) handle = links.enhance(ref.current); });
     return () => { live = false; if (handle) handle.disconnect(); };
   }, [off]);
   return createElement(tag, { ref, "data-family-links": "", ...(off ? { "data-hoard-links": "off" } : {}), ...props }, children);
@@ -51,6 +51,9 @@ function Enhanced({ tag, off, children, ...props }) {
 /** A block whose text may hold family URIs. The script splits the text nodes it links, so the block is created again
  * whenever its text changes (React never updates a node the script split). `off`: plain text, nothing is asked. */
 export function FamilyLinks({ text, as = "p", off = false, ...props }) {
+  if (off || !urisIn(text, 1).length) {
+    return createElement(as, { "data-family-links": "", ...(off ? { "data-hoard-links": "off" } : {}), ...props }, text);
+  }
   return createElement(Enhanced, { key: `${off ? "off" : "on"}|${text}`, tag: as, off, ...props }, text);
 }
 

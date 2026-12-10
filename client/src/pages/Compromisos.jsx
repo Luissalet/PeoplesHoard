@@ -83,7 +83,7 @@ function IngestPanel({ onDone, notify }) {
   );
 }
 
-export default function Compromisos() {
+export default function Compromisos({ targetId }) {
   const { notify, refresh } = useApp();
   const [filter, setFilter] = useState({ direction: "", status: "open", person: "", overdue: false, q: "" });
   const [list, setList] = useState(null);
@@ -96,7 +96,7 @@ export default function Compromisos() {
   const load = useCallback(async () => {
     try {
       const [mine, queue, everything] = await Promise.all([
-        api.commitments.list({ direction: filter.direction, status: filter.status, person: filter.person, overdue: filter.overdue ? "1" : "", q: filter.q }),
+        api.commitments.list({ direction: filter.direction, status: filter.status, person: filter.person, overdue: filter.overdue ? "1" : "", q: filter.q, include: targetId }),
         api.commitments.review(),
         api.commitments.list({ status: "open" }),
       ]);
@@ -107,7 +107,7 @@ export default function Compromisos() {
     } catch (e) {
       notify({ kind: "error", text: e.message });
     }
-  }, [filter, notify, refresh]);
+  }, [filter, notify, refresh, targetId]);
   useEffect(() => { load(); }, [load]);
   useCopilotRefresh(() => { load(); });
   useCopilotContext(() => ({ view: { filters: Object.fromEntries(Object.entries(filter).filter(([, v]) => v)), review_count: review.length } }));

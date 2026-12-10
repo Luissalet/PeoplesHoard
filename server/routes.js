@@ -35,6 +35,8 @@ const notFound = (res) => res.status(404).json({ error: "No existe." });
 const LOCATE = {
   commitment: ["commitments", "person_id"], gift: ["gift_ideas", "person_id"], alias: ["aliases", "person_id"],
   fact: ["facts", "person_id"], "context-item": ["context_items", "context_id"],
+  interaction: ["interactions", "person_id"], reminder: ["reminders", "person_id"],
+  "person-date": ["person_dates", "person_id"],
 };
 const exportSchema = z.object({
   people: z.array(z.record(z.string(), z.any())),
@@ -166,6 +168,10 @@ export function installRoutes(app, { version, dataDirConfigured }) {
   app.post("/api/people/:id/reminders", (req, res) =>
     res.status(201).json(reminders.createReminder({ ...req.body, person_id: req.params.id })));
   app.post("/api/reminders", (req, res) => res.status(201).json(reminders.createReminder(req.body || {})));
+  app.get("/api/reminders/:id", (req, res) => {
+    const out = reminders.getReminder(req.params.id);
+    return out ? res.json(out) : notFound(res);
+  });
   app.patch("/api/reminders/:id", (req, res) => {
     const out = reminders.updateReminder(req.params.id, req.body || {});
     return out ? res.json(out) : notFound(res);
@@ -176,13 +182,15 @@ export function installRoutes(app, { version, dataDirConfigured }) {
   // Fixed paths first: they must not be read as an id.
   app.get("/api/commitments", (req, res) => {
     const q = req.query;
-    res.json({
-      commitments: commitments.listCommitments({
-        person: q.person || undefined, direction: q.direction || undefined, status: q.status || "open",
-        overdue: q.overdue === "1" || q.overdue === "true", due_before: q.due_before || undefined, q: q.q || undefined,
-      }),
-      pending_review: commitments.pendingReviewCount(),
+    const list = commitments.listCommitments({
+      person: q.person || undefined, direction: q.direction || undefined, status: q.status || "open",
+      overdue: q.overdue === "1" || q.overdue === "true", due_before: q.due_before || undefined, q: q.q || undefined,
     });
+    if (typeof q.include === "string" && !list.some((item) => item.id === q.include)) {
+      const item = commitments.getCommitment(q.include);
+      if (item && (!q.person || item.person_id === q.person)) list.push(item);
+    }
+    res.json({ commitments: list, pending_review: commitments.pendingReviewCount() });
   });
   app.get("/api/commitments/digest", (req, res) => res.json(commitments.commitmentsDigest({ days: req.query.days ? Number(req.query.days) : 7 })));
   app.get("/api/commitments/review", (req, res) => {
@@ -216,8 +224,13 @@ export function installRoutes(app, { version, dataDirConfigured }) {
     res.status(out.created ? 201 : 200).json(out);
   });
   app.get("/api/locate/:kind/:id", (req, res) => {
+    if (req.params.kind === "birthday") {
+      const person = people.getPerson(req.params.id);
+      if (!person?.birthday) return notFound(res);
+      return res.json({ kind: "birthday", id: person.id, person_id: person.id });
+    }
+    if (!Object.hasOwn(LOCATE, req.params.kind)) return notFound(res);
     const spec = LOCATE[req.params.kind];
-    if (!spec) return notFound(res);
     const row = db().prepare(`SELECT id, ${spec[1]} AS owner FROM ${spec[0]} WHERE id = ?`).get(req.params.id);
     if (!row) return notFound(res);
     return res.json({ kind: req.params.kind, id: row.id, [spec[1]]: row.owner ?? null });
@@ -267,7 +280,8 @@ export function installRoutes(app, { version, dataDirConfigured }) {
     res.json({ items: contexts.upcomingContextItems({ days: req.query.days ? Number(req.query.days) : 60 }) });
   });
   app.get("/api/contexts/:id", (req, res) => {
-    const out = contexts.contextCard(req.params.id, { baseUrl: getPublicUrl() });
+    const include = typeof req.query.include === "string" ? req.query.include : null;
+    const out = contexts.contextCard(req.params.id, { baseUrl: getPublicUrl(), include });
     return out ? res.json(out) : notFound(res);
   });
   app.patch("/api/contexts/:id", (req, res) => {

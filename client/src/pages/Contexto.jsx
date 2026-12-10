@@ -1,9 +1,10 @@
 // La ficha de un contexto: lo abierto por tipo, lo hecho, las fechas de la persona, los compromisos abiertos y el aviso
 // de «sin contestar». Sirve igual para una persona y para un grupo.
 import React, { useCallback, useEffect, useState } from "react";
+import { FamilyLinks, FamilyLinksOf } from "../family-links.js";
 import { api } from "../api.js";
 import { useApp } from "../App.jsx";
-import { Page, Section, Field, useAction, ConfirmDialog } from "../components/ui.jsx";
+import { Page, Section, Field, useAction, ConfirmDialog, ItemLoadError } from "../components/ui.jsx";
 import { useCopilotContext, useCopilotRefresh } from "../copilot-hooks.js";
 import { dateLabel, daysAgoLabel, daysUntilLabel, birthdayLabel, commitmentDue, DIRECTION_CHIP } from "../format.js";
 import { ITEM_KINDS } from "./Contextos.jsx";
@@ -28,7 +29,7 @@ function ItemForm({ contextId, notify, onDone }) {
     if (out) { setForm({ kind: form.kind, text: "", url: "", budget: "", due: "", remind_days_before: "" }); onDone(); }
   };
   return (
-    <form onSubmit={submit} className="grid gap-2 sm:grid-cols-[150px_2fr_2fr_100px_150px_120px_auto] sm:items-end" data-testid="context-item-form">
+    <form onSubmit={submit} className="grid gap-2 sm:grid-cols-2 sm:items-end lg:grid-cols-3" data-testid="context-item-form">
       <Field label="Tipo">
         <select className="field field-sm" value={form.kind} onChange={set("kind")}>
           {Object.entries(ITEM_KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -44,14 +45,14 @@ function ItemForm({ contextId, notify, onDone }) {
   );
 }
 
-function ItemRow({ item, notify, reload }) {
+function ItemRow({ item, notify, reload, privateContext }) {
   const [run, busy] = useAction(notify);
   const setStatus = async (status, message) => { if (await run(() => api.contexts.updateItem(item.id, { status }), message)) reload(); };
   const remove = async () => { if (await run(() => api.contexts.removeItem(item.id), "Borrado de la ficha.")) reload(); };
   return (
-    <li className="flex flex-wrap items-center gap-2 py-2 text-[13px]" data-testid="context-item" data-ref={`context-item-${item.id}`}>
+    <li className="flex flex-wrap items-center gap-2 py-2 text-[13px]" data-testid="context-item" data-ref={`context-item-${item.id}`} data-hoard-title={item.text}>
       <span className="flex-1 min-w-[160px]">
-        {item.url ? <a href={item.url} target="_blank" rel="noreferrer noopener" className="btn-link">{item.text}</a> : item.text}
+        {item.url ? <a href={item.url} target="_blank" rel="noreferrer noopener" className="btn-link">{item.text}</a> : <FamilyLinks as="span" text={item.text} off={privateContext} />}
         {item.budget !== null && item.budget !== undefined && <span className="help"> · hasta {item.budget} €</span>}
         {item.due && <span className="help"> · {dateLabel(item.due)}</span>}
       </span>
@@ -62,37 +63,25 @@ function ItemRow({ item, notify, reload }) {
   );
 }
 
-export default function Contexto({ id }) {
+export default function Contexto({ id, mark }) {
   const { notify } = useApp();
   const [card, setCard] = useState(null);
-  const [missing, setMissing] = useState(false);
+  const [error, setError] = useState(null);
   const [notesDraft, setNotesDraft] = useState(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [run, busy] = useAction(notify);
 
+  const targetId = mark?.startsWith("context-item-") ? mark.slice("context-item-".length) : null;
   const load = useCallback(async () => {
-    try {
-      setCard(await api.contexts.get(id));
-      setMissing(false);
-    } catch (e) {
-      if (/no existe/i.test(e.message)) setMissing(true);
-      else notify({ kind: "error", text: e.message });
-    }
-  }, [id, notify]);
+    setError(null);
+    try { setCard(await api.contexts.get(id, targetId)); }
+    catch (failure) { setError(failure); }
+  }, [id, targetId]);
   useEffect(() => { load(); }, [load]);
   useCopilotRefresh(() => { load(); });
   useCopilotContext(() => ({ editors: card && notesDraft !== null ? [{ kind: "context-notes", object_id: card.context.id, dirty: notesDraft !== card.context.notes, fields: { notes: notesDraft } }] : [] }));
 
-  if (missing) {
-    return (
-      <Page title="Contexto no encontrado">
-        <div className="panel">
-          <p className="mb-3 text-[13px]">Esta ficha ya no existe: puede que se borrara.</p>
-          <a href="#/contextos" className="btn">Volver a Contextos</a>
-        </div>
-      </Page>
-    );
-  }
+  if (error) return <ItemLoadError missing={error.status === 404} retry={load} back="#/contextos" backLabel="Volver a Contextos" />;
   if (!card) return <p className="help p-8">Cargando…</p>;
 
   const saveNotes = async () => {
@@ -111,6 +100,7 @@ export default function Contexto({ id }) {
 
   return (
     <Page
+      familyRef={`context-${id}`} familyTitle={card.context.name}
       title={<span><a href="#/contextos" className="btn-link mr-2 text-[13px]" style={{ color: "var(--supporting-ink)" }}>← Contextos</a><br className="sm:hidden" />{card.context.name}</span>}
       description={card.context.kind === "person" ? "Ficha de una persona" : "Ficha de un grupo"}
       actions={
@@ -153,7 +143,7 @@ export default function Contexto({ id }) {
           <Section key={kind} title={ITEM_KINDS[kind]} aside={<span className="help">{card.items[kind].length}</span>}>
             {card.items[kind].length ? (
               <ul className="divide-y" style={{ borderColor: "var(--line)" }} data-testid={`context-group-${kind}`}>
-                {card.items[kind].map((item) => <ItemRow key={item.id} item={item} notify={notify} reload={load} />)}
+                {card.items[kind].map((item) => <ItemRow key={item.id} item={item} notify={notify} reload={load} privateContext={!!card.person?.archived} />)}
               </ul>
             ) : <p className="help">Nada apuntado.</p>}
           </Section>
@@ -186,14 +176,15 @@ export default function Contexto({ id }) {
             onBlur={saveNotes}
             placeholder="Lo que conviene recordar de este contexto."
           />
+          <FamilyLinksOf text={card.context.notes} label="Enlaces de las notas" off={!!card.person?.archived} />
         </Section>
         <Section title="Hecho y descartado" aside={<span className="help">{card.done.length}</span>}>
           {card.done.length ? (
             <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
               {card.done.map((item) => (
-                <li key={item.id} className="flex items-center gap-2 py-2 text-[13px]" style={{ opacity: 0.65 }} data-ref={`context-item-${item.id}`}>
+                <li key={item.id} className="flex items-center gap-2 py-2 text-[13px]" style={{ opacity: 0.65 }} data-ref={`context-item-${item.id}`} data-hoard-title={item.text}>
                   <span className="chip">{ITEM_KINDS[item.kind] || item.kind}</span>
-                  <span className="flex-1">{item.text}</span>
+                  <FamilyLinks as="span" className="min-w-0 flex-1 wrap-anywhere" text={item.text} off={!!card.person?.archived} />
                   <span className="help">{item.status === "done" ? "Hecho" : "Descartado"}</span>
                 </li>
               ))}

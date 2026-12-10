@@ -1,17 +1,32 @@
 import React, { useEffect, useRef, useState } from "react";
 
-export function Page({ title, description, actions, children }) {
+export function Page({ title, description, actions, children, familyRef, familyTitle, titleAside }) {
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-6 sm:px-8 sm:py-9">
-      <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-[26px] font-semibold leading-tight sm:text-[30px]">{title}</h1>
+      <header className="mb-6 flex flex-wrap items-start justify-between gap-3" data-ref={familyRef} data-hoard-title={familyTitle}>
+        <div className="min-w-0 wrap-anywhere">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="min-w-0 text-[26px] font-semibold leading-tight sm:text-[30px]">{title}</h1>
+            {titleAside}
+          </div>
           {description && <p className="help mt-1 max-w-[70ch] text-[13px]">{description}</p>}
         </div>
         {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
       </header>
       {children}
     </div>
+  );
+}
+
+export function ItemLoadError({ missing, retry, back = "#/personas", backLabel = "Volver a Personas" }) {
+  const title = missing ? "Este elemento ya no está" : "No se pudo cargar el elemento";
+  return (
+    <Page title={title}>
+      <div className="panel flex flex-wrap gap-2" role="status">
+        {!missing && <button type="button" className="btn" onClick={retry}>Reintentar</button>}
+        <a href={back} className="btn">{backLabel}</a>
+      </div>
+    </Page>
   );
 }
 

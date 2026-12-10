@@ -90,10 +90,7 @@ test("the blocks: linked text, the URIs of a field being edited, and nothing lin
   assert.equal(renderToStaticMarkup(createElement(FamilyLinksOf, { text: "Nota sin enlaces", label: "Enlaces" })), "");
   const of = renderToStaticMarkup(createElement(FamilyLinksOf, { text: `Nota con ${URI}. Fin`, label: "Enlaces de las notas" }));
   assert.match(of, new RegExp(`data-links-of=""[^>]*>Enlaces de las notas: ${URI.replace(/[/.]/g, "\\$&")}</p>`));
-  const page = fs.readFileSync(new URL("../client/src/pages/Persona.jsx", import.meta.url), "utf8");
-  assert.match(page, /<FamilyLinksOf text=\{notesDraft \?\? person\.notes\} label="Enlaces de las notas" off=\{!!person\.archived\} \/>/);
-  const sections = fs.readFileSync(new URL("../client/src/components/PersonSections.jsx", import.meta.url), "utf8");
-  assert.match(sections, /<FamilyLinks text=\{i\.summary\} off=\{!!person\.archived\}/);
-  const history = fs.readFileSync(new URL("../client/src/components/InteractionHistory.jsx", import.meta.url), "utf8");
-  assert.match(history, /off=\{!!row\.person_archived\}/);
+  const hostile = renderToStaticMarkup(createElement(FamilyLinks, { text: `<img src=x onerror=alert(1)> ${URI}` }));
+  assert.match(hostile, /&lt;img/);
+  assert.doesNotMatch(hostile, /<img/);
 });

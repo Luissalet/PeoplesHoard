@@ -1,7 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { api } from "./api.js";
-import { Toast } from "./components/ui.jsx";
+import { ItemLoadError, Page, Toast, useAction } from "./components/ui.jsx";
 import { useCopilotRefresh } from "./copilot-hooks.js";
+import { FamilyLinks } from "./family-links.js";
+import { dateLabel } from "./format.js";
 import Personas from "./pages/Personas.jsx";
 import Persona from "./pages/Persona.jsx";
 import Agenda from "./pages/Agenda.jsx";
@@ -27,52 +29,108 @@ function readRoute() {
   return { path: parts[0] || "personas", param: parts[1] || null, sub: parts[2] || null, query: new URLSearchParams(query) };
 }
 
-/** #/abrir/<kind>/<id> (what a hoard://people/<kind>/<id> URI opens when the URI does not carry its person): asks who owns the
- * item and opens that page with the item marked (?marcar=<kind>-<id>). */
 function OpenItem({ kind, id }) {
-  const [missing, setMissing] = useState(false);
+  const [error, setError] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     api.locate(kind, id)
       .then((r) => {
         if (!live) return;
         const mark = `?marcar=${encodeURIComponent(`${kind}-${id}`)}`;
-        if (r.context_id) window.location.replace(`#/contextos/${encodeURIComponent(r.context_id)}${mark}`);
-        else if (r.person_id) window.location.replace(`#/personas/${encodeURIComponent(r.person_id)}${mark}`);
-        else window.location.replace(`#/compromisos${mark}`);
+        const owner = r.context_id ? `contextos/${encodeURIComponent(r.context_id)}`
+          : r.person_id ? `personas/${encodeURIComponent(r.person_id)}`
+          : kind === "reminder" ? `agenda/recordatorio/${encodeURIComponent(id)}` : "compromisos";
+        window.location.replace(`#/${owner}${mark}`);
       })
-      .catch(() => { if (live) setMissing(true); });
+      .catch((failure) => { if (live) setError(failure); });
     return () => { live = false; };
-  }, [kind, id]);
-  return <p className="help p-8" role={missing ? "alert" : "status"}>{missing ? "Ese elemento ya no existe." : "Buscando…"}</p>;
+  }, [kind, id, attempt]);
+  if (error) {
+    const [back, backLabel] = kind === "context-item" ? ["#/contextos", "Volver a Contextos"]
+      : kind === "commitment" ? ["#/compromisos", "Volver a Compromisos"]
+      : kind === "reminder" ? ["#/agenda", "Volver a la agenda"] : [];
+    return <ItemLoadError missing={error.status === 404} back={back} backLabel={backLabel}
+      retry={() => { setError(null); setAttempt((n) => n + 1); }} />;
+  }
+  return <p className="help p-8" role="status">Buscando…</p>;
 }
 
-/** ?marcar=<kind>-<id>: once the page shows the element with that data-ref, mark it and bring it into view (waits up to 8 s). */
+function GeneralReminder({ id }) {
+  const { notify } = useApp();
+  const [reminder, setReminder] = useState(null);
+  const [error, setError] = useState(null);
+  const [run, busy] = useAction(notify);
+  const load = useCallback(async () => {
+    setError(null);
+    try { setReminder(await api.reminders.get(id)); }
+    catch (failure) { setError(failure); }
+  }, [id]);
+  useEffect(() => { load(); }, [load]);
+  if (error) return <ItemLoadError missing={error.status === 404} retry={load} back="#/agenda" backLabel="Volver a la agenda" />;
+  if (!reminder) return <p className="help p-8" role="status">Buscando…</p>;
+  const toggle = async () => {
+    const result = await run(() => api.reminders.update(id, { done: !reminder.done }));
+    if (result) setReminder(result);
+  };
+  return (
+    <Page title="Recordatorio" description={dateLabel(reminder.due)}
+      actions={<a href="#/agenda" className="btn">Volver a la agenda</a>}>
+      <section className="panel" data-ref={`reminder-${id}`} data-hoard-title={reminder.text}>
+        <FamilyLinks text={reminder.text} className="wrap-anywhere" />
+        <label className="mt-3 flex items-center gap-2">
+          <input type="checkbox" checked={reminder.done} disabled={busy} onChange={toggle} /> Hecho
+        </label>
+      </section>
+    </Page>
+  );
+}
+
 function useMarkFromRoute(route) {
   const target = route.query.get("marcar");
+  const [arrival, setArrival] = useState("");
   useEffect(() => {
+    setArrival("");
     if (!target) return undefined;
-    let done = false;
-    const apply = () => {
-      const el = [...document.querySelectorAll("[data-ref]")].find((node) => node.getAttribute("data-ref") === target);
-      if (!el || done) return;
-      done = true;
-      document.querySelectorAll(".item-marked").forEach((node) => { node.classList.remove("item-marked"); node.removeAttribute("aria-current"); });
-      el.classList.add("item-marked");
-      el.setAttribute("aria-current", "true");
-      el.setAttribute("tabindex", "-1");
-      el.focus({ preventScroll: true });
-      el.scrollIntoView({ block: "center", behavior: "instant" });
-      // sections that load after it (history, related, brief) move it: bring it back while the page settles
-      for (const ms of [300, 800, 1500]) timers.push(setTimeout(() => { if (el.isConnected) el.scrollIntoView({ block: "center", behavior: "instant" }); }, ms));
-    };
-    const timers = [];
+    let marked;
+    let clearMark;
+    let frame;
+    const main = document.querySelector("main");
     const observer = new MutationObserver(apply);
-    observer.observe(document.body, { childList: true, subtree: true });
+    function apply() {
+      const element = main.querySelector(`[data-ref="${CSS.escape(target)}"]`);
+      if (!element) return;
+      observer.disconnect();
+      for (let parent = element.parentElement; parent && parent !== main; parent = parent.parentElement) {
+        if (parent.tagName === "DETAILS") parent.open = true;
+      }
+      marked = element;
+      element.dataset.hoardArrived = "";
+      element.tabIndex = -1;
+      frame = requestAnimationFrame(() => {
+        element.focus({ preventScroll: true });
+        const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+        element.scrollIntoView({ block: "center", behavior });
+        const title = element.dataset.hoardTitle;
+        const english = document.documentElement.lang.toLowerCase().startsWith("en");
+        setArrival(english
+          ? (title ? `Opened from the family: ${title}` : "Opened from the family")
+          : (title ? `Abierto desde la familia: ${title}` : "Abierto desde la familia"));
+        clearMark = setTimeout(() => { delete element.dataset.hoardArrived; }, 4000);
+      });
+    }
+    observer.observe(main, { childList: true, subtree: true });
     apply();
-    const stop = setTimeout(() => observer.disconnect(), 8000);
-    return () => { observer.disconnect(); clearTimeout(stop); timers.forEach(clearTimeout); };
-  }, [target, route.path, route.param]);
+    const timeout = setTimeout(() => observer.disconnect(), 8000);
+    return () => {
+      observer.disconnect();
+      clearTimeout(timeout);
+      clearTimeout(clearMark);
+      cancelAnimationFrame(frame);
+      if (marked) delete marked.dataset.hoardArrived;
+    };
+  }, [target, route.path, route.param, route.sub]);
+  return arrival;
 }
 
 function useHashRoute() {
@@ -95,7 +153,8 @@ function Icon({ d }) {
 
 export default function App() {
   const route = useHashRoute();
-  useMarkFromRoute(route);
+  const arrival = useMarkFromRoute(route);
+  const mark = route.query.get("marcar") || "";
   const [state, setState] = useState(null);
   const [error, setError] = useState(null);
   const [toast, setToast] = useState(null);
@@ -116,10 +175,11 @@ export default function App() {
 
   let content = null;
   if (route.path === "abrir" && route.param && route.sub) content = <OpenItem key={`${route.param}/${route.sub}`} kind={route.param} id={route.sub} />;
-  else if (route.path === "personas" && route.param) content = <Persona key={route.param} id={route.param} />;
+  else if (route.path === "personas" && route.param) content = <Persona key={route.param} id={route.param} mark={mark} />;
+  else if (route.path === "agenda" && route.param === "recordatorio" && route.sub) content = <GeneralReminder key={route.sub} id={route.sub} />;
   else if (route.path === "agenda") content = <Agenda />;
-  else if (route.path === "compromisos") content = <Compromisos />;
-  else if (route.path === "contextos" && route.param) content = <Contexto key={route.param} id={route.param} />;
+  else if (route.path === "compromisos") content = <Compromisos targetId={mark.startsWith("commitment-") ? mark.slice("commitment-".length) : null} />;
+  else if (route.path === "contextos" && route.param) content = <Contexto key={route.param} id={route.param} mark={mark} />;
   else if (route.path === "contextos") content = <Contextos />;
   else if (route.path === "ajustes") content = <Ajustes />;
   else content = <Personas />;
@@ -150,6 +210,7 @@ export default function App() {
           </nav>
         </aside>
         <main className="min-w-0">
+          <p className="sr-only" role="status">{arrival}</p>
           {error && (
             <div className="m-4 rounded-md border p-4 text-[13px]" style={{ background: "var(--danger-bg)", color: "var(--danger-ink)", borderColor: "var(--danger-line)" }} role="alert">
               No se pudo cargar el estado: {error}. <button type="button" className="btn-link" onClick={refresh}>Reintentar</button>

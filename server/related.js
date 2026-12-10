@@ -1,13 +1,14 @@
 // «Related across the family» on a person card: what the other apps of the family know about this person.
 //
 // The question is built here, on the server, from the stored person; whatever the page sends besides the person's
-// URI is ignored. Only the name and the nickname leave the app: never the summary, the notes, the aliases (phones,
+// URI is ignored. Only a stored full name leaves the app: never the summary, the notes, the aliases (phones,
 // e-mails, handles), the facts, dates, places, circles or the timeline. The scope is imposed: always the sphere the
 // family memory's importer files People in (personal), whatever `scope` the request carries. An archived person is
 // private: the memory is not asked (the page marks the block with data-private as well, so it does not even ask here).
 import {
-  related, openTarget, relatedScript, declined, RELATED_PATH, OPEN_SUFFIX, SCRIPT_PATH, DEFAULT_LIMIT, MAX_LIMIT,
+  related, relatedScript, declined, fold, STOPWORDS, RELATED_PATH, OPEN_SUFFIX, SCRIPT_PATH, DEFAULT_LIMIT, MAX_LIMIT,
 } from "./hoard-commons/fam-related.js";
+import { openTarget } from "./hoard-commons/fam-open.js";
 import { getPerson } from "./people.js";
 import { personIdOf, personUri, SCOPE } from "./mopple-shadow.js";
 
@@ -16,10 +17,25 @@ export const RELATED_SCOPE = Object.freeze({ ...SCOPE });
 
 const one = (v) => (Array.isArray(v) ? v[0] : v);
 
-/** The whole question about `person` sent to the family memory: its URI, the name as title, the nickname as the only text. */
+/** A bare first name or a contact identifier makes a poor search and may leak private data. */
 export function relatedQuery(person) {
-  const nickname = String(person.nickname || "").trim();
-  return { uri: personUri(person.id), title: String(person.name || "").trim(), text: nickname || null, scope: { ...RELATED_SCOPE } };
+  const title = String(person.name || "").trim();
+  if (!/^[\p{L}\p{M} .’'-]+$/u.test(title)) return null;
+  const terms = new Set((fold(title).match(/\p{L}{2,}/gu) || []).filter((word) => !STOPWORDS.has(word)));
+  if (terms.size < 2) return null;
+  return { uri: personUri(person.id), title, text: null, scope: { ...RELATED_SCOPE } };
+}
+
+function localAddress(value, hostname) {
+  try {
+    const url = new URL(value);
+    const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    const ownHost = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password
+      && (host === ownHost || host === "localhost" || host === "::1" || /^127\./.test(host));
+  } catch {
+    return false;
+  }
 }
 
 /** The person a request is about: `uri` (hoard://people/person/<id>) or `person` (<id>); null when it names nobody. */
@@ -33,7 +49,7 @@ export function personOfRequest(query = {}) {
  * GET /api/family/related, /api/family/related/open and /api/family/related.js. Call it before installSpa.
  * `ask` / `open` default to the shared package's related() / openTarget() (tests pass fakes only when they must).
  */
-export function installPersonRelated(app, { ask = related, open = openTarget, timeoutS = 1.5 } = {}) {
+export function installPersonRelated(app, { ask = related, open = openTarget, timeoutS = 5 } = {}) {
   app.get(RELATED_PATH, async (req, res) => {
     res.set("Cache-Control", "no-store");
     const person = personOfRequest(req.query || {});
@@ -41,13 +57,20 @@ export function installPersonRelated(app, { ask = related, open = openTarget, ti
     // archived person (private: the memory is not asked)
     if (!person) return res.json(declined("unknown_person"));
     if (person.archived) return res.json(declined("archived"));
+    const query = relatedQuery(person);
+    if (!query) return res.json(declined("name_too_short"));
     const wanted = Number(one(req.query.limit));
     const limit = Number.isFinite(wanted) && wanted > 0 ? Math.min(MAX_LIMIT, Math.trunc(wanted)) : DEFAULT_LIMIT;
-    res.json(await ask({ ...relatedQuery(person), limit, timeoutS }));
+    const answer = await ask({ ...query, limit, timeoutS });
+    const apps = answer.apps.map((app) => ({
+      ...app, url: localAddress(app.url, req.hostname) ? app.url : "",
+    }));
+    res.json({ ...answer, apps });
   });
   app.get(RELATED_PATH + OPEN_SUFFIX, async (req, res) => {
     res.set("Cache-Control", "no-store");
-    res.json(await open(one(req.query.uri), one(req.query.locator) || null, { timeoutS }));
+    const target = await open(one(req.query.uri), one(req.query.locator) || null, { timeoutS });
+    res.json(target.ok && !localAddress(target.url, req.hostname) ? { ok: false, reason: "nonlocal_target" } : target);
   });
   app.get(SCRIPT_PATH, (req, res) => {
     res.set("Cache-Control", "no-cache").type("application/javascript").send(relatedScript());

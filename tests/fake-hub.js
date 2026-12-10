@@ -21,12 +21,13 @@ export async function startFakeHub() {
     claims: [],             // mail claims People posted (it must make none)
     apps: null,             // GET /api/apps listing ([{ id, name, url }]); null answers 404
     open: null,             // GET /api/open answer ({ url, app, state, exact }); null answers 404
+    openPosts: [],
     opens: [],              // GET /api/open query parameters received
   };
   const server = http.createServer((req, res) => {
     let raw = "";
     req.on("data", (chunk) => { raw += chunk; });
-    req.on("end", () => {
+    req.on("end", async () => {
       state.authHeaders.push(req.headers.authorization || "");
       const url = new URL(req.url, "http://hub");
       const body = raw ? JSON.parse(raw) : {};
@@ -44,6 +45,10 @@ export async function startFakeHub() {
         state.opens.push(Object.fromEntries(url.searchParams));
         return send(200, state.open);
       }
+      if (req.method === "POST" && url.pathname === "/api/open") {
+        state.openPosts.push(body);
+        return send(200, { ok: true, opened: true });
+      }
       if (req.method === "POST" && url.pathname === "/api/refs") { state.refs.push(body); return send(200, { ok: true }); }
       if (req.method === "POST" && url.pathname === "/api/mail/claim") { state.claims.push(body); return send(200, { ok: true }); }
       if (req.method === "GET" && url.pathname === "/api/mail/status") return send(200, { ok: true, ...state.mailStatus });
@@ -59,7 +64,7 @@ export async function startFakeHub() {
       const proxy = url.pathname.match(/^\/api\/apps\/([^/]+)\/call$/);
       if (req.method === "POST" && proxy && state.tools[`${proxy[1]}.${body.tool}`]) {
         state.calls.push({ app: proxy[1], tool: body.tool, arguments: body.arguments });
-        const result = state.tools[`${proxy[1]}.${body.tool}`](body.arguments);
+        const result = await state.tools[`${proxy[1]}.${body.tool}`](body.arguments);
         if (result && result.__error) return send(200, { ok: false, app: proxy[1], tool: body.tool, status: result.__error.status, error: result.__error.error });
         return send(200, { ok: true, app: proxy[1], tool: body.tool, status: 200, result });
       }

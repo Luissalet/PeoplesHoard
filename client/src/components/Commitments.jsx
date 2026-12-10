@@ -31,7 +31,7 @@ export function CommitmentItem({ c, showPerson = true, onChange, notify, busy })
   const remove = async () => { if (await run(() => api.commitments.remove(c.id), "Compromiso borrado.")) onChange(); };
   const disabled = busy || working;
   return (
-    <li className="py-3 text-[13px]" data-testid="commitment" data-status={c.status} data-ref={`commitment-${c.id}`}>
+    <li className="py-3 text-[13px]" data-testid="commitment" data-status={c.status} data-ref={`commitment-${c.id}`} data-hoard-title={c.text}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
         <div className="flex min-w-0 flex-1 items-start gap-2">
         {open && <input type="checkbox" className="mt-[3px]" checked={false} disabled={disabled} onChange={() => apply({ status: "done" }, "Compromiso cumplido.")} aria-label={`Marcar «${c.text}» como cumplido`} />}
@@ -138,12 +138,13 @@ export function CommitmentForm({ person = null, people = [], onAdded, notify }) 
 }
 
 /** The "Compromisos" section of a person's page: what I owe them, what they owe me, and the closed ones. */
-export function PersonCommitments({ person, reload, notify }) {
+export function PersonCommitments({ person, reload, notify, targetId }) {
   const [list, setList] = useState(null);
   const load = async () => {
-    try { setList((await api.commitments.list({ person: person.id, status: "all" })).commitments); } catch (e) { notify({ kind: "error", text: e.message }); }
+    try { setList((await api.commitments.list({ person: person.id, status: "all", include: targetId })).commitments); }
+    catch (e) { notify({ kind: "error", text: e.message }); }
   };
-  useEffect(() => { load(); }, [person.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [person.id, targetId]); // eslint-disable-line react-hooks/exhaustive-deps
   useCopilotRefresh(() => { load(); });
   const changed = () => { load(); reload?.(); };
   if (!list) return <p className="help">Cargando…</p>;

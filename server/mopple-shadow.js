@@ -17,6 +17,7 @@ export const QUEUE_SIZE = 16;
 export const TIMEOUT_MS = 5000;
 export const MAX_LINES = 2000;
 export const FETCH_MAX = 50; // most hits asked of Mopple per comparison
+const RECALL_ERRORS = new Set(["timeout", "hub_down", "app_down", "app_missing", "tool_missing", "auth", "tool_error"]);
 const TRIM_SLACK = 200; // the log is rewritten to MAX_LINES once it grows this far past it
 // How Mopple's importer names a person of this app: hoard://people/person/<id percent-encoded>, in the personal sphere. Aliases and facts
 // are facts on that person (hoard://people/alias/..., hoard://people/fact/... are only their sources), so only persons are asked for.
@@ -70,11 +71,11 @@ async function defaultRecall(query, limit, timeoutMs) {
 function hitsOf(envelope) {
   const data = envelope?.result;
   const hits = Array.isArray(data) ? data : data?.hits;
-  return Array.isArray(hits) ? hits.filter((h) => h && typeof h === "object") : [];
+  return Array.isArray(hits) ? hits.filter((h) => h && typeof h === "object") : null;
 }
 
 const withTimeout = (promise, ms) => new Promise((resolve, reject) => {
-  const timer = setTimeout(() => reject(new Error("timeout")), ms);
+  const timer = setTimeout(() => reject(Object.assign(new Error("timeout"), { code: "SHADOW_TIMEOUT" })), ms);
   promise.then((v) => { clearTimeout(timer); resolve(v); }, (e) => { clearTimeout(timer); reject(e); });
 });
 
@@ -108,7 +109,7 @@ export class Shadow {
     try {
       while (this.pending.length) {
         const job = this.pending.shift();
-        try { await this.compare(job); } catch (e) { this.fail(`${e?.name || "Error"}: ${e?.message || e}`); }
+        try { await this.compare(job); } catch { this.fail("comparison_failed"); }
       }
     } finally { this.running = false; }
   }
@@ -127,15 +128,17 @@ export class Shadow {
     try {
       envelope = await withTimeout(Promise.resolve().then(() => this.recall(job.query, Math.min(FETCH_MAX, job.k * 3), this.timeoutMs)), this.timeoutMs);
     } catch (e) {
-      envelope = { ok: false, error: e?.message === "timeout" ? "timeout" : `${e?.name || "Error"}: ${e?.message || e}` };
+      envelope = { ok: false, kind: e?.code === "SHADOW_TIMEOUT" ? "timeout" : "recall_failed" };
     }
     const moppleMs = Math.round((performance.now() - started) * 10) / 10;
     let mopple = [];
     const unmapped = [];
     if (!envelope || typeof envelope !== "object") error = "bad_envelope";
-    else if (!envelope.ok) error = String(envelope.kind || envelope.error || "error").slice(0, 120);
+    else if (!envelope.ok) error = RECALL_ERRORS.has(envelope.kind) ? envelope.kind : "recall_failed";
     else {
-      for (const hit of hitsOf(envelope)) {
+      const hits = hitsOf(envelope);
+      if (!hits) error = "bad_response";
+      for (const hit of hits || []) {
         const uri = hit.uri;
         if (typeof uri !== "string" || !uri.startsWith(APP_PREFIX)) continue; // another app's knowledge
         const id = personIdOf(uri);
@@ -170,9 +173,9 @@ export class Shadow {
     try {
       fs.mkdirSync(this.dir, { recursive: true });
       fs.appendFileSync(this.file, JSON.stringify(row) + "\n", "utf8");
-      this.lines = (this.lines ?? fs.readFileSync(this.file, "utf8").split("\n").length - 1) + 1;
+      this.lines = this.lines === null ? fs.readFileSync(this.file, "utf8").split("\n").length - 1 : this.lines + 1;
       if (this.lines > this.maxLines + TRIM_SLACK) this.trim();
-    } catch (e) { this.fail(`log: ${e?.message || e}`); }
+    } catch { this.fail("log_failed"); }
   }
 
   trim() {

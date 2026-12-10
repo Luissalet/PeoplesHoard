@@ -111,6 +111,21 @@ test("find_people answers while a shadow recall is waiting", { timeout: 10_000 }
   }
 });
 
+test("malformed replies are errors and upstream error text is never persisted", async () => {
+  setSetting("knowledge.backend", "shadow");
+  const sensitive = "invented confidential name";
+  const replies = [
+    { ok: true, result: { unexpected: [] } },
+    { ok: false, kind: sensitive, error: sensitive },
+  ];
+  shadow.configureForTests({ recall: async () => replies.shift() });
+  for (let i = 0; i < 2; i++) await find("zebraquark");
+  assert.equal(await shadow.currentShadow().drain(), true);
+  assert.deepEqual(rows().map((row) => row.error), ["bad_response", "recall_failed"]);
+  assert.equal(shadow.summary().mean_overlap, null);
+  assert.ok(!fs.readFileSync(logFile(), "utf8").includes(sensitive));
+});
+
 test("the queue is bounded to 16, drops are counted, and the worker drains the rest", async () => {
   let release;
   const gate = new Promise((r) => { release = r; });

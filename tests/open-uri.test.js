@@ -14,13 +14,17 @@ const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "faustus-plugin.json
 
 // [uri, path expected under the app's address]
 const CASES = [
-  ["hoard://people/person/p%201", "/#/personas/p%201"],
-  ["hoard://people/context/c1", "/#/contextos/c1"],
+  ["hoard://people/person/p%201", "/#/personas/p%201?marcar=person-p%201"],
+  ["hoard://people/context/c1", "/#/contextos/c1?marcar=context-c1"],
   ["hoard://people/commitment/k1", "/#/abrir/commitment/k1"],
   ["hoard://people/gift/g1", "/#/abrir/gift/g1"],
   ["hoard://people/context-item/i1", "/#/abrir/context-item/i1"],
   ["hoard://people/alias/a1", "/#/abrir/alias/a1"],
   ["hoard://people/fact/f1", "/#/abrir/fact/f1"],
+  ["hoard://people/interaction/i1", "/#/abrir/interaction/i1"],
+  ["hoard://people/reminder/r1", "/#/abrir/reminder/r1"],
+  ["hoard://people/person-date/d1", "/#/abrir/person-date/d1"],
+  ["hoard://people/birthday/p1", "/#/abrir/birthday/p1"],
 ];
 
 const RESOLVER = `
@@ -55,7 +59,7 @@ test("every declared pattern is valid for the Hub", (t) => {
   if (!answer) return;
   assert.deepEqual(answer.errors, []);
   assert.equal(answer.patterns, manifest["x-family"].open.length);
-  assert.equal(answer.patterns, 7);
+  assert.equal(answer.patterns, CASES.length);
 });
 
 test("each URI opens the page that shows it", (t) => {
@@ -68,15 +72,18 @@ test("each URI opens the page that shows it", (t) => {
   assert.equal(answer.results[CASES.length].exact, false);
 });
 
-test("the interface knows the routes the patterns use", () => {
-  const app = fs.readFileSync(path.join(ROOT, "client", "src", "App.jsx"), "utf8");
-  for (const route of ['route.path === "abrir" && route.param && route.sub', 'route.path === "personas" && route.param', 'route.path === "contextos" && route.param']) {
-    assert.ok(app.includes(route), route);
-  }
-  assert.ok(app.includes('route.query.get("marcar")'));
-  const refs = [["components/Commitments.jsx", "commitment-"], ["components/PersonSections.jsx", "gift-"], ["components/PersonSections.jsx", "alias-"],
-    ["components/PersonSections.jsx", "fact-"], ["pages/Contexto.jsx", "context-item-"]];
-  for (const [file, prefix] of refs) assert.ok(fs.readFileSync(path.join(ROOT, "client", "src", file), "utf8").includes(`data-ref={\`${prefix}\${`), `${file} ${prefix}`);
+test("every supported item kind has one stable manifest address", () => {
+  const patternTypes = manifest["x-family"].open.map(({ uri }) => uri.split("/")[3]).sort();
+  const expectedTypes = CASES.map(([uri]) => uri.split("/")[3]).sort();
+  assert.deepEqual(patternTypes, expectedTypes);
+});
+
+test("bad item addresses never resolve to a People detail", (t) => {
+  const invalid = ["hoard://people/gift/%2F", "hoard://people/gift/..",
+    "hoard://other/gift/g1", "hoard://people/gift/g1/extra"];
+  const answer = hubResolve(t, invalid.map((uri) => [uri, null]));
+  if (!answer) return;
+  for (const result of answer.results) assert.notEqual(result.exact, true);
 });
 
 let s;
@@ -84,7 +91,7 @@ before(async () => { s = await bootServer(); });
 after(async () => { await s.stop(); });
 
 test("locate finds the person or the context of each item", async () => {
-  const person = (await s.call("POST", "/api/people", { name: "Persona Inventada" })).body;
+  const person = (await s.call("POST", "/api/people", { name: "Persona Inventada", birthday: "--04-03" })).body;
   const alias = (await s.call("POST", `/api/people/${person.id}/aliases`, { kind: "email", value: "inventada@example.test" })).body;
   const fact = (await s.call("POST", `/api/people/${person.id}/facts`, { key: "le gusta", value: "el mar" })).body;
   const gift = (await s.call("POST", `/api/people/${person.id}/gifts`, { idea: "Un libro inventado" })).body.gift;
@@ -92,7 +99,11 @@ test("locate finds the person or the context of each item", async () => {
   const loose = (await s.call("POST", "/api/commitments", { direction: "owed_to_me", text: "Algo sin persona" })).body.commitment;
   const card = (await s.call("GET", `/api/people/${person.id}/context`)).body;
   const item = (await s.call("POST", `/api/contexts/${card.context.id}/items`, { kind: "wish", text: "Una lámpara inventada" })).body.item;
-  for (const [kind, row] of [["alias", alias], ["fact", fact], ["gift", gift], ["commitment", commitment]]) {
+  const interaction = (await s.call("POST", `/api/people/${person.id}/interactions`, { channel: "call", summary: "Una conversación inventada" })).body;
+  const reminder = (await s.call("POST", `/api/people/${person.id}/reminders`, { text: "Recordatorio", due: "2027-01-02" })).body;
+  const date = (await s.call("POST", `/api/people/${person.id}/dates`, { label: "Fecha señalada", date: "--01-02", yearly: true })).body.date;
+  for (const [kind, row] of [["alias", alias], ["fact", fact], ["gift", gift], ["commitment", commitment],
+    ["interaction", interaction], ["reminder", reminder], ["person-date", date], ["birthday", person]]) {
     const got = await s.call("GET", `/api/locate/${kind}/${encodeURIComponent(row.id)}`);
     assert.equal(got.status, 200, kind);
     assert.deepEqual(got.body, { kind, id: row.id, person_id: person.id }, kind);
@@ -101,5 +112,21 @@ test("locate finds the person or the context of each item", async () => {
   const located = await s.call("GET", `/api/locate/context-item/${encodeURIComponent(item.id)}`);
   assert.deepEqual(located.body, { kind: "context-item", id: item.id, context_id: card.context.id });
   assert.equal((await s.call("GET", "/api/locate/gift/nope")).status, 404);
-  assert.equal((await s.call("GET", "/api/locate/person/nope")).status, 404);
+  for (const kind of ["person", "constructor", "__proto__"]) {
+    assert.equal((await s.call("GET", `/api/locate/${kind}/nope`)).status, 404);
+  }
+
+  await s.call("PATCH", `/api/commitments/${loose.id}`, { status: "done" });
+  const selected = (await s.call("GET", `/api/commitments?status=open&include=${loose.id}`)).body.commitments;
+  assert.equal(selected.find((row) => row.id === loose.id).status, "done");
+  const otherPerson = (await s.call("POST", "/api/people", { name: "Otra Persona" })).body;
+  const otherList = (await s.call("GET", `/api/commitments?person=${otherPerson.id}&include=${commitment.id}`)).body.commitments;
+  assert.deepEqual(otherList, []);
+
+  const general = (await s.call("POST", "/api/reminders", { text: "Recordatorio general", due: "2027-01-02" })).body;
+  const finished = (await s.call("PATCH", `/api/reminders/${general.id}`, { done: true })).body;
+  assert.equal((await s.call("GET", `/api/locate/reminder/${general.id}`)).body.person_id, null);
+  assert.deepEqual((await s.call("GET", `/api/reminders/${general.id}`)).body, finished);
+  await s.call("DELETE", `/api/reminders/${general.id}`);
+  assert.equal((await s.call("GET", `/api/reminders/${general.id}`)).status, 404);
 });

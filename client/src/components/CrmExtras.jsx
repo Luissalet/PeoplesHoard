@@ -1,6 +1,7 @@
 // The pieces that let the address book work on its own: special dates on a person, «Prepárame» before seeing someone,
 // the vCard import with its preview, and the «Qué debo / Qué me deben» balance of open commitments.
 import React, { useEffect, useState } from "react";
+import { FamilyLinks } from "../family-links.js";
 import { api } from "../api.js";
 import { Field, Section, useAction } from "./ui.jsx";
 import { birthdayLabel, commitmentDue, daysUntilBirthday } from "../format.js";
@@ -38,7 +39,7 @@ export function DatesSection({ person, reload, notify }) {
           {dates.map((d) => {
             const soon = d.yearly ? daysUntilBirthday(d.date) : null;
             return (
-              <li key={d.id} className="flex items-center gap-2 py-2 text-[13px]" data-testid="person-date">
+              <li key={d.id} className="flex items-center gap-2 py-2 text-[13px]" data-testid="person-date" data-ref={`person-date-${d.id}`} data-hoard-title={d.label}>
                 <span className="flex-1">{d.label}</span>
                 <span className="help">{birthdayLabel(d.date)}{d.yearly ? " · cada año" : ""}</span>
                 {soon !== null && soon <= 30 && <span className="chip chip-warn">{soon === 0 ? "hoy" : `en ${soon} d`}</span>}
@@ -81,7 +82,8 @@ export function PreparePanel({ person, notify, onClose }) {
         {result?.status === "ok" && (
           <>
             <ul className="space-y-2 text-[14px]">
-              {lines.map((line, i) => <li key={i} className={/^para abrir/i.test(line) ? "font-semibold" : undefined}>{line.replace(/^[-*•]\s*/, "")}</li>)}
+              {lines.map((line, i) => <FamilyLinks as="li" key={i} text={line.replace(/^[-*•]\s*/, "")}
+                off={!!person.archived} className={/^para abrir/i.test(line) ? "font-semibold wrap-anywhere" : "wrap-anywhere"} />)}
             </ul>
             <p className="help mt-3">Escrito con {result.model || "el modelo de la familia"} a partir de la ficha.</p>
           </>

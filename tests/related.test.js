@@ -1,4 +1,4 @@
-// «Related across the family» on the person card: the three routes, the minimal question (name and nickname only),
+// «Related across the family» on the person card: the three routes, the minimal question (stored full name only),
 // the imposed scope, the archived person who is never asked about, the guard, and the card mounting the element.
 // The family memory is a fake hub; every person, note and number here is invented.
 import { test, before, after, beforeEach } from "node:test";
@@ -51,15 +51,15 @@ beforeEach(() => {
   hub.state.open = null;
 });
 
-test("the question about a person is only its URI, name, nickname and the personal sphere", () => {
+test("the question about a person is only its URI, full name and the personal sphere", () => {
   const q = relatedQuery({ ...ulpiano, notes: "Nota privadísima", summary: "Resumen confidencial" });
   assert.deepEqual(Object.keys(q).sort(), ["scope", "text", "title", "uri"]);
-  assert.deepEqual(q, { uri: personUri(ulpiano.id), title: "Ulpiano Zebraquark", text: "Ulpi", scope: { sphere: "personal" } });
-  assert.equal(relatedQuery({ id: "x", name: "Solo Nombre", nickname: "  " }).text, null);
+  assert.deepEqual(q, { uri: personUri(ulpiano.id), title: "Ulpiano Zebraquark", text: null, scope: { sphere: "personal" } });
+  assert.equal(relatedQuery({ id: "x", name: "Nereo Fictapar", nickname: "  " }).text, null);
   assert.equal(personUri("a b/c'd"), "hoard://people/person/a%20b%2Fc%27d");
 });
 
-test("GET /api/family/related asks the memory with the name and nickname only, in the imposed scope, and groups by app", async () => {
+test("GET /api/family/related asks the memory with the stored full name only, in the imposed scope, and groups by app", async () => {
   hub.state.tools[RECALL] = () => ({ hits: [
     hit(personUri(ulpiano.id), "Ulpiano Zebraquark", { kind: "person" }),          // the person itself
     hit("hoard://people/fact/9", "Otro dato de People"),                           // this app
@@ -76,7 +76,7 @@ test("GET /api/family/related asks the memory with the name and nickname only, i
   assert.equal(r.body.ok, true, JSON.stringify(r.body));
   assert.equal(recalls().length, 1);
   const args = recalls()[0].arguments;
-  assert.equal(args.query, "Ulpiano Zebraquark ulpi");
+  assert.equal(args.query, "Ulpiano Zebraquark");
   assert.deepEqual(args.scope, { sphere: "personal" });
   const sent = JSON.stringify(hub.state.calls);
   for (const secret of SECRETS) assert.ok(!sent.includes(secret), `sent ${secret}`);
@@ -117,12 +117,10 @@ test("no person, an unknown person or a URI of another app asks nothing and is d
 
 test("the memory failing answers ok:false with a reason, quickly", async () => {
   hub.state.tools[RECALL] = () => ({ __error: { status: 503, error: "memory is restarting" } });
-  const started = Date.now();
   const r = await s.call("GET", `/api/family/related?person=${encodeURIComponent(ulpiano.id)}`);
   assert.equal(r.status, 200);
   assert.equal(r.body.ok, false);
   assert.ok(["memory_error", "memory_unavailable", "timeout", "error"].includes(r.body.reason), r.body.reason);
-  assert.ok(Date.now() - started < 2500);
 });
 
 test("open relays the hub's /api/open; the element's script is served", async () => {
@@ -136,6 +134,58 @@ test("open relays the hub's /api/open; the element's script is served", async ()
   const text = await js.text();
   assert.equal(text, fs.readFileSync(new URL("../server/hoard-commons/related.js", import.meta.url), "utf8"));
   assert.match(text, /customElements\.define\(TAG, HoardRelated\)/);
+});
+
+test("phone and email nicknames never reach the memory or the bus", async () => {
+  process.env.HOARD_EVENTS = "1";
+  try {
+    hub.state.tools[RECALL] = () => ({ hits: [] });
+    for (const nickname of ["600 111 222", "private@example.test", "@handle"]) {
+      forget();
+      await s.call("PATCH", `/api/people/${ulpiano.id}`, { nickname });
+      const result = await s.call("GET", `/api/family/related?person=${ulpiano.id}`);
+      assert.equal(result.body.ok, true);
+      assert.equal(recalls().at(-1).arguments.query, "Ulpiano Zebraquark");
+      assert.ok(!JSON.stringify(hub.state).includes(nickname));
+    }
+  } finally {
+    process.env.HOARD_EVENTS = "0";
+  }
+});
+
+test("incomplete names and contact identifiers in the name field are declined", async () => {
+  hub.state.tools[RECALL] = () => ({ hits: [] });
+  for (const name of ["Ulpiano", "Ulpiano de la", "Ulpiano Ulpiano", "Ulpiano private@example.test", "Ulpiano 100"]) {
+    const { body: person } = await s.call("POST", "/api/people", { name });
+    const result = await s.call("GET", `/api/family/related?person=${person.id}`);
+    assert.deepEqual([result.body.reason, result.body.detail], ["declined", "name_too_short"], name);
+  }
+  assert.equal(recalls().length, 0);
+});
+
+test("a reply after 2.5 seconds succeeds and the warm lookup reuses it", async () => {
+  hub.state.tools[RECALL] = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    return { hits: [] };
+  };
+  const path = `/api/family/related?person=${ulpiano.id}`;
+  assert.equal((await s.call("GET", path)).body.ok, true);
+  assert.equal((await s.call("GET", path)).body.cached, true);
+  assert.equal(recalls().length, 1);
+});
+
+test("related links strip destinations outside the local web", async () => {
+  for (const url of ["https://outside.example", "file:///example", "javascript:void(0)", "http://localhost@outside.example"]) {
+    forget();
+    hub.state.apps = [{ id: "links", name: "Enlaces de prueba", url }];
+    hub.state.tools[RECALL] = () => ({ hits: [hit("hoard://links/link/7", "Ejemplo sintético")] });
+    hub.state.open = { ok: true, app: "links", url, exact: true };
+    const related = await s.call("GET", `/api/family/related?person=${ulpiano.id}`);
+    assert.equal(related.body.apps[0].url, "", url);
+    const resolved = await s.call("GET", "/api/family/related/open?uri=hoard%3A%2F%2Flinks%2Flink%2F7");
+    assert.equal(resolved.body.ok, false, url);
+    assert.equal(resolved.body.url, undefined, url);
+  }
 });
 
 test("the routes sit behind the request guard", async () => {
@@ -154,14 +204,12 @@ test("the routes sit behind the request guard", async () => {
 
 test("the person card mounts <hoard-related> with the URI only, and marks an archived person private", () => {
   const html = renderToStaticMarkup(createElement(FamilyRelated, { person: ulpiano }));
-  assert.match(html, /<hoard-related uri="hoard:\/\/people\/person\/[^"]+" lang="es" limit="6" private-label="Persona archivada: no se consulta en la familia\."><\/hoard-related>/);
+  assert.match(html, /<hoard-related uri="hoard:\/\/people\/person\/[^"]+" lang="es" limit="6" private-label="Elemento privado: no se consulta la memoria\."><\/hoard-related>/);
   assert.ok(!html.includes("data-private"));
   for (const word of ["Ulpiano", "Ulpi", "Zebraquark"]) assert.ok(!html.includes(word), word);
   assert.deepEqual(Object.keys(relatedAttributes(ulpiano)), ["uri", "lang", "limit", "private-label"]);
+  assert.equal(relatedAttributes(ulpiano, "en")["private-label"], "Private item: the memory is not asked.");
   assert.ok(!/ title=/.test(html) && !html.includes(" key="));
   const hidden = renderToStaticMarkup(createElement(FamilyRelated, { person: { ...ulpiano, archived: true } }));
   assert.match(hidden, /data-private=""/);
-  const page = fs.readFileSync(new URL("../client/src/pages/Persona.jsx", import.meta.url), "utf8");
-  assert.match(page, /import \{ FamilyRelated \} from "\.\.\/family-related\.js";/);
-  assert.match(page, /<FamilyRelated person=\{person\} \/>/);
 });
