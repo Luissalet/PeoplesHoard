@@ -7,8 +7,18 @@ import { call } from "./hoard-link.js";
 const ref = z.object({ uri: z.string(), locator: z.string().optional(), revision: z.string() });
 export const milestoneState = z.enum(["planned", "done", "cancelled"]);
 export const milestoneTime = z.string().refine((value) => Number.isFinite(Date.parse(value)));
+// person: the other person of a commitment (by name); the appointment is tied to that contact when exactly one has that name.
 const payload = z.object({ key: z.string(), caption: z.string(), start: milestoneTime, end: milestoneTime.optional(),
-  owner: ref.optional(), state: milestoneState });
+  owner: ref.optional(), state: milestoneState, person: z.string().max(200).optional(),
+  direction: z.enum(["i_owe", "owed_to_me"]).optional(), quote: z.string().max(1000).optional() });
+
+/** The contact a commitment names: only an exact name or nickname that one person has, never a guess. */
+function personNamed(name) {
+  const text = String(name || "").trim();
+  if (!text) return null;
+  const rows = db().prepare("SELECT id FROM people WHERE name = ? COLLATE NOCASE OR nickname = ? COLLATE NOCASE").all(text, text);
+  return rows.length === 1 ? rows[0].id : null;
+}
 export const milestoneRequest = z.object({
   v: z.literal(1), request_id: z.string(), flow_id: z.string(), origin: ref,
   scope: z.object({ sphere: z.string(), project: z.string().optional(), world: z.string().optional() }),
@@ -108,7 +118,12 @@ export function putMilestone(request) {
 
     const previous = db().prepare(`${select} WHERE m.origin_uri = ? AND m.milestone_key = ?`).get(origin.uri, item.key);
     const changes = { text: item.caption, due: localDate(item.start), done: item.state !== "planned" };
-    const reminder = previous ? updateReminder(previous.reminder_id, changes, { fromOrigin: true }) : createReminder(changes);
+    const personId = personNamed(item.person);
+    const reminder = previous ? updateReminder(previous.reminder_id, changes, { fromOrigin: true })
+      : createReminder({ ...changes, person_id: personId });
+    if (previous && personId && !previous.person_id) {
+      db().prepare("UPDATE reminders SET person_id = ? WHERE id = ? AND person_id IS NULL").run(personId, reminder.id);
+    }
     if (!previous && changes.done) updateReminder(reminder.id, { done: true });
     const revision = (previous?.revision || 0) + 1;
     const { caption, ...details } = item;

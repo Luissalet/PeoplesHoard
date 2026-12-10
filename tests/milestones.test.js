@@ -186,3 +186,25 @@ test("a reminder made from an appointment preserves its origin and defaults to t
   const { body: agenda } = await server.call("GET", "/api/upcoming");
   assert.deepEqual(agenda.daily.find((item) => item.id === agent.reminder.id).origin, input.origin);
 });
+
+test("a commitment milestone is tied to the one contact it names and keeps one reminder per key", async (t) => {
+  const server = await bootServer();
+  t.after(() => server.stop());
+  const person = (await server.agent("upsert_person", { person: "Contacto Sintético" })).body.person;
+  const day = today();
+  const base = request("commitment", day);
+  const input = { ...base, payload: { ...base.payload, person: "contacto sintético", direction: "owed_to_me", quote: "lo envía" } };
+  const { body: first } = await server.agent("agenda_put_milestone", input);
+  const id = first.result.uri.split("/").at(-1);
+  assert.equal((await server.call("GET", `/api/reminders/${id}`)).body.person_id, person.id);
+  const { body: moved } = await server.agent("agenda_put_milestone", {
+    ...input, request_id: "receive-commitment-moved", payload: { ...input.payload, start: `${addDays(day, 2)}T09:00:00` },
+  });
+  assert.equal(moved.result.uri, first.result.uri);
+  const reminder = (await server.call("GET", `/api/reminders/${id}`)).body;
+  assert.equal(reminder.due, addDays(day, 2));
+  assert.equal(reminder.person_id, person.id);
+  const nobody = request("nobody", day);
+  const { body: unknown } = await server.agent("agenda_put_milestone", { ...nobody, payload: { ...nobody.payload, person: "Nadie Conocido" } });
+  assert.equal((await server.call("GET", `/api/reminders/${unknown.result.uri.split("/").at(-1)}`)).body.person_id, null);
+});
