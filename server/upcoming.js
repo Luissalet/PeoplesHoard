@@ -3,7 +3,7 @@
 import { listPeople } from "./people.js";
 import { listReminders } from "./reminders.js";
 import { listCommitments } from "./commitments.js";
-import { nextBirthday, daysSince, today, addDays } from "./dates.js";
+import { nextBirthday, daysSince, today, addDays, localDate } from "./dates.js";
 import { upcomingPersonDates } from "./person-dates.js";
 import { coolingContacts, coolingDays } from "./nudges.js";
 import { upcomingContextItems } from "./contexts.js";
@@ -83,6 +83,9 @@ export function upcomingReport({ days = 30 } = {}) {
     })),
   ].sort((a, b) => a.due.localeCompare(b.due));
   daily.push(
+    ...milestones.filter((m) => m.state === "planned" && localDate(m.start) === from).map((m) => ({
+      kind: "milestone", id: m.id, title: m.caption, due: from,
+    })),
     ...birthdays.filter((b) => b.days_until === 0).map((b) => ({ kind: "birthday", id: b.person_id, person_id: b.person_id, title: b.name })),
     ...dates.filter((d) => d.days_until === 0).map((d) => ({ kind: "date", id: d.id, person_id: d.person_id, title: d.label, person_name: d.name })),
     ...[...contacts.values()].map((p) => ({ kind: "followup", id: p.person_id, person_id: p.person_id, title: p.name })),

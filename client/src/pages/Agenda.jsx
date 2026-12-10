@@ -104,12 +104,13 @@ function ContactActions({ item, busy, onContact, onDefer }) {
   );
 }
 
-function DailyAgenda({ items, busy, onContact, onDefer, onReminder, onCommitment }) {
+function DailyAgenda({ items, milestones, busy, onContact, onDefer, onReminder, onCommitment, onMilestone }) {
   return (
     <Section title="Hoy" className="mb-4">
       {items.length ? (
         <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
           {items.map((item) => {
+            if (item.kind === "milestone") return <MilestoneRow key={item.id} item={milestones.get(item.id)} busy={busy} onUpdate={onMilestone} />;
             const person = item.person_id ? `#/personas/${encodeURIComponent(item.person_id)}` : null;
             const href = item.kind === "context-item" || item.kind === "commitment"
               ? `#/abrir/${item.kind}/${encodeURIComponent(item.id)}` : person;
@@ -224,6 +225,9 @@ export default function Agenda() {
   const agendaFailure = agendaError && <p className="help mb-4" role="status">No se pudo cargar la agenda. <button type="button" className="btn-link" onClick={reloadAgenda}>Reintentar</button></p>;
   if (!report) return <Page title="Agenda">{agendaFailure || <p className="help" role="status">Cargando la agenda…</p>}</Page>;
   const dates = report.dates || [];
+  const milestones = new Map((report.milestones || []).map((item) => [item.id, item]));
+  const todayMilestones = new Set(report.daily.filter((item) => item.kind === "milestone").map((item) => item.id));
+  const otherMilestones = [...milestones.values()].filter((item) => !todayMilestones.has(item.id));
   const cooling = report.cooling || [];
   const commitments = report.commitments || [];
   const overdueCommitments = commitments.filter((c) => c.overdue);
@@ -267,11 +271,11 @@ export default function Agenda() {
     >
       {agendaFailure}
       {capturing && <ReminderCapture today={report.as_of} busy={busy} onSave={saveReminder} onCancel={() => setCapturing(false)} />}
-      <DailyAgenda items={report.daily} busy={busy} onContact={talkedToday} onDefer={deferContact}
-        onReminder={completeReminder} onCommitment={finishCommitment} />
-      {report.milestones?.length > 0 && <Section className="mb-4" title="Hitos de otras apps">
+      <DailyAgenda items={report.daily} milestones={milestones} busy={busy} onContact={talkedToday} onDefer={deferContact}
+        onReminder={completeReminder} onCommitment={finishCommitment} onMilestone={updateMilestone} />
+      {otherMilestones.length > 0 && <Section className="mb-4" title="Otros hitos de la familia">
         <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
-          {report.milestones.map((item) => <MilestoneRow key={item.id} item={item} busy={busy} onUpdate={updateMilestone} />)}
+          {otherMilestones.map((item) => <MilestoneRow key={item.id} item={item} busy={busy} onUpdate={updateMilestone} />)}
         </ul>
       </Section>}
       {report.deferred_followups.length > 0 && <Section className="mb-4" title="Seguimientos aplazados">

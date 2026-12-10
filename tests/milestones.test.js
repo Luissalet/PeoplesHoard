@@ -99,3 +99,17 @@ test("the background pass resumes accepted changes by checking their original re
   const { body: agenda } = await server.call("GET", "/api/upcoming");
   assert.deepEqual(agenda.milestones[0].delivery.result, { ...initial.origin, revision: "2" });
 });
+
+test("the daily agenda selects today's planned milestones without emitting them as plain reminders", async (t) => {
+  const server = await bootServer();
+  t.after(() => server.stop());
+  const day = today();
+  const closed = request("closed", day);
+  const { body: planned } = await server.agent("agenda_put_milestone", request("today", day));
+  await server.agent("agenda_put_milestone", request("tomorrow", addDays(day, 1)));
+  await server.agent("agenda_put_milestone", { ...closed, payload: { ...closed.payload, state: "cancelled" } });
+  const { body: agenda } = await server.agent("upcoming", {});
+  assert.deepEqual(agenda.daily, [{ kind: "milestone", id: planned.result.uri.split("/").at(-1), title: "Cita de ejemplo", due: day }]);
+  assert.equal(agenda.milestones.length, 3);
+  assert.deepEqual(agenda.reminders, []);
+});
