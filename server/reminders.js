@@ -4,9 +4,11 @@
 import { z } from "zod";
 import { db, uid, now, transaction } from "./db.js";
 import { getMilestone, recordMilestoneChange, sendMilestoneChanges } from "./milestones.js";
+import { localDate } from "./dates.js";
 
 export const REMINDER_KINDS = ["birthday", "followup", "custom"];
 const dueField = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Usa YYYY-MM-DD.");
+const timeField = z.string().refine((value) => Number.isFinite(Date.parse(value)));
 
 export const reminderInput = z.object({
   person_id: z.string().nullable().default(null),
@@ -20,6 +22,8 @@ export const reminderPatch = z.object({
   kind: z.enum(REMINDER_KINDS).optional(),
   done: z.boolean().optional(),
   milestone_state: z.enum(["planned", "done", "cancelled"]).optional(),
+  milestone_start: timeField.optional(),
+  milestone_end: timeField.nullable().optional(),
   retry_milestone: z.boolean().optional(),
 });
 
@@ -70,6 +74,7 @@ export function updateReminder(id, patch, { fromOrigin = false, waitForDelivery 
   const milestone = fromOrigin ? null : getMilestone(id);
   const next = { ...current, ...data };
   if (milestone && data.milestone_state) next.done = data.milestone_state !== "planned";
+  if (milestone && data.milestone_start) next.due = localDate(data.milestone_start);
   transaction(() => {
     db().prepare("UPDATE reminders SET due = ?, text = ?, kind = ?, done = ? WHERE id = ?")
       .run(next.due, next.text, next.kind, next.done ? 1 : 0, id);

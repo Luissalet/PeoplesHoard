@@ -27,14 +27,23 @@ const DAILY_LABELS = {
 const milestoneDate = new Intl.DateTimeFormat("es-ES", { dateStyle: "medium", timeStyle: "short" });
 const milestoneStates = { planned: "Previsto", done: "Hecho", cancelled: "Cancelado" };
 
+function localDateTimeValue(value) {
+  const date = new Date(value);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
 function MilestoneRow({ item, busy, onUpdate }) {
-  const [moving, setMoving] = useState(false);
-  const [due, setDue] = useState("");
+  const [move, setMove] = useState(null);
   const delivered = item.delivery?.status === "done" ? item.delivery.result : null;
   const source = delivered || item.origin;
   const label = source.uri + ((source.locator || item.origin.locator) ? `#${encodeURIComponent(source.locator || item.origin.locator)}` : "");
   const status = item.delivery?.status;
   const retrying = status === "failed" && item.delivery.retryable;
+  const changeStart = (start) => setMove((form) => {
+    const offset = Date.parse(start) - Date.parse(form.start);
+    const end = form.end && Number.isFinite(offset) ? localDateTimeValue(Date.parse(form.end) + offset) : form.end;
+    return { start, end };
+  });
   return <li className="space-y-1 py-3 text-[13px] wrap-anywhere" data-ref={`reminder-${item.id}`} data-hoard-title={item.caption}>
     <div className="font-semibold">{item.caption}</div>
     <div className="help"><time dateTime={item.start}>{milestoneDate.format(new Date(item.start))}</time>
@@ -43,19 +52,22 @@ function MilestoneRow({ item, busy, onUpdate }) {
     <FamilyLinks className="help" text={`${delivered ? "Confirmado en origen" : "Origen"}: ${label}`} />
     <div className="flex flex-wrap gap-2 pt-1">
       {item.state === "planned" ? <>
-        <button type="button" className="btn btn-sm" aria-expanded={moving} onClick={() => {
-          setDue(item.start.slice(0, 10)); setMoving(!moving);
+        <button type="button" className="btn btn-sm" aria-expanded={!!move} onClick={() => {
+          setMove(move ? null : { start: localDateTimeValue(item.start), end: item.end ? localDateTimeValue(item.end) : "" });
         }}>Mover cita</button>
         <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onUpdate(item.id, { milestone_state: "done" })}>Completar</button>
         <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onUpdate(item.id, { milestone_state: "cancelled" })}>Cancelar cita</button>
       </> : <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onUpdate(item.id, { milestone_state: "planned" })}>Reabrir</button>}
     </div>
-    {moving && <form className="flex flex-wrap items-end gap-2 pt-1" onSubmit={async (event) => {
+    {move && <form className="flex flex-wrap items-end gap-2 pt-1" onSubmit={async (event) => {
       event.preventDefault();
-      if (await onUpdate(item.id, { due })) setMoving(false);
+      const start = new Date(move.start).toISOString();
+      const end = move.end ? new Date(move.end).toISOString() : null;
+      if (await onUpdate(item.id, { milestone_start: start, milestone_end: end })) setMove(null);
     }}>
-      <Field label="Nueva fecha"><input className="field field-sm" type="date" value={due} onChange={(event) => setDue(event.target.value)} required /></Field>
-      <button type="submit" className="btn btn-sm btn-primary" disabled={busy}>Guardar fecha</button>
+      <Field label="Inicio"><input className="field field-sm max-w-full" type="datetime-local" value={move.start} onChange={(event) => changeStart(event.target.value)} required /></Field>
+      <Field label="Fin (opcional)"><input className="field field-sm max-w-full" type="datetime-local" value={move.end} onChange={(event) => setMove((current) => ({ ...current, end: event.target.value }))} /></Field>
+      <button type="submit" className="btn btn-sm btn-primary" disabled={busy}>Guardar horario</button>
     </form>}
     {(status === "pending" || status === "failed") && <div className="help flex flex-wrap items-center gap-2" role="status">
       {status === "pending" ? "Pendiente de confirmación en origen." : retrying ? "Cambio guardado. Se reintentará el envío." : "El origen no ha aceptado el cambio."}

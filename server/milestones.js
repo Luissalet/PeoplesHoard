@@ -42,10 +42,12 @@ export function recordMilestoneChange(item, next, patch) {
   const { id, revision, caption, delivery, ...record } = item;
   const offset = daysBetween(localDate(item.start), next.due);
   const shift = (value) => value && offset ? addDays(value.slice(0, 10), offset) + value.slice(10) : value;
-  const start = shift(item.start);
-  const end = shift(item.end);
+  const start = patch.milestone_start ?? shift(item.start);
+  let end = shift(item.end);
+  if (patch.milestone_end !== undefined) end = patch.milestone_end ?? undefined;
+  else if (patch.milestone_start && item.end) end = new Date(Date.parse(item.end) + Date.parse(start) - Date.parse(item.start)).toISOString();
   const state = patch.milestone_state ?? (patch.done === undefined ? item.state : patch.done ? "done" : "planned");
-  if (state === item.state && start === item.start) return;
+  if (state === item.state && Date.parse(start) === Date.parse(item.start) && (end ? Date.parse(end) : null) === (item.end ? Date.parse(item.end) : null)) return;
   const updated = Number(revision) + 1;
   const request = {
     v: 1, request_id: uid(), flow_id: item.flow_id,

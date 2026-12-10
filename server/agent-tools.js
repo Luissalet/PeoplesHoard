@@ -201,11 +201,13 @@ export const TOOLS = [
     z.object({ request_id: z.string() }), RO, ({ request_id }) => deliveryGet(request_id)),
 
   tool("agenda_change_milestone",
-    "Move, complete or cancel a family milestone and send the change back.\nPass its reminder id, and the new local day or state. Calling again with only the id checks or retries the delivery.\nSinónimos: mueve esta cita, cancela en el origen, completa el hito",
-    z.object({ id: z.string(), due: reminders.reminderPatch.shape.due, state: milestoneState.optional() }),
+    "Move, complete or cancel a family milestone and send the change back.\nPass its reminder id and the new local day, start and optional end, or state. Changing only start keeps the duration. Use null to clear the end. Calling with only id checks or retries delivery.\nSinónimos: cambia la hora, mueve esta cita, cancela en el origen, completa el hito",
+    z.object({ id: z.string(), due: reminders.reminderPatch.shape.due, state: milestoneState.optional(),
+      start: reminders.reminderPatch.shape.milestone_start, end: reminders.reminderPatch.shape.milestone_end }),
     { idempotentHint: true },
-    ({ id, due, state }) => reminders.updateReminder(id, {
+    ({ id, due, state, start, end }) => reminders.updateReminder(id, {
       ...(due !== undefined && { due }), ...(state !== undefined && { milestone_state: state }),
+      ...(start !== undefined && { milestone_start: start }), ...(end !== undefined && { milestone_end: end }),
     }, { waitForDelivery: true })),
 
   tool(

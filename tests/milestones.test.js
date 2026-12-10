@@ -113,3 +113,34 @@ test("the daily agenda selects today's planned milestones without emitting them 
   assert.equal(agenda.milestones.length, 3);
   assert.deepEqual(agenda.reminders, []);
 });
+
+test("a new start keeps the native reminder and shifts its end, which can then be edited", async (t) => {
+  const hub = await startFakeHub();
+  const before = process.env.HOARD_HUB_URL;
+  process.env.HOARD_HUB_URL = hub.url;
+  const server = await bootServer();
+  t.after(async () => {
+    await server.stop();
+    await hub.stop();
+    if (before === undefined) delete process.env.HOARD_HUB_URL;
+    else process.env.HOARD_HUB_URL = before;
+  });
+  const day = today();
+  const initial = request("schedule", day);
+  initial.payload.end = `${day}T13:00:00+01:00`;
+  hub.state.tools["talos.agenda_apply_change"] = ({ request_id, payload }) => ({
+    status: "done", request_id, result: { ...payload.original, revision: "2" }, outputs: [], details: {},
+  });
+  const { body: inserted } = await server.agent("agenda_put_milestone", initial);
+  const id = inserted.result.uri.split("/").at(-1);
+  const start = `${day}T15:00:00+01:00`;
+  const patch = async (args) => (await server.agent("agenda_change_milestone", { id, ...args })).body.milestone;
+  const shifted = await patch({ start });
+  assert.equal(shifted.id, id);
+  assert.equal(shifted.start, start);
+  assert.equal(Date.parse(shifted.end) - Date.parse(shifted.start), 60 * 60 * 1000);
+  const end = `${day}T17:00:00+01:00`;
+  assert.equal((await patch({ end })).end, end);
+  assert.equal(hub.state.calls.at(-1).arguments.payload.end, end);
+  assert.equal((await patch({ end: null })).end, undefined);
+});
