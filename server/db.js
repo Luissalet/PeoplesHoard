@@ -237,6 +237,21 @@ export const MIGRATIONS = [
   CREATE INDEX context_items_context ON context_items(context_id, status);
   CREATE INDEX context_items_due ON context_items(status, due);
   `,
+  `
+  CREATE TABLE agenda_milestones (
+    reminder_id TEXT PRIMARY KEY REFERENCES reminders(id) ON DELETE CASCADE,
+    origin_uri TEXT NOT NULL,
+    milestone_key TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    record TEXT NOT NULL,
+    UNIQUE(origin_uri, milestone_key)
+  );
+  CREATE TABLE agenda_deliveries (
+    request_id TEXT PRIMARY KEY,
+    request TEXT NOT NULL,
+    response TEXT NOT NULL
+  );
+  `,
 ];
 
 let database = null;

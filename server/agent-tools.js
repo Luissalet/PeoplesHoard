@@ -7,6 +7,7 @@ import * as aliases from "./aliases.js";
 import * as facts from "./facts.js";
 import * as interactions from "./interactions.js";
 import * as reminders from "./reminders.js";
+import { deliveryGet, milestoneRequest, putMilestone } from "./milestones.js";
 import { upcomingReport } from "./upcoming.js";
 import { daysSince } from "./dates.js";
 import { personBrief } from "./brief.js";
@@ -190,6 +191,14 @@ export const TOOLS = [
     RO,
     ({ days }) => upcomingReport({ days }),
   ),
+
+  tool("agenda_put_milestone",
+    "Put a family milestone in the agenda.\nThe origin URI and key identify the native reminder across revisions. Reusing the request id returns the saved receipt.\nSinónimos: trae este hito, refleja esta cita, agenda de la familia",
+    milestoneRequest, { idempotentHint: true }, putMilestone),
+
+  tool("family_delivery_get",
+    "Retrieve the receipt for a family delivery.\nSinónimos: estado de entrega, recuperar entrega",
+    z.object({ request_id: z.string() }), RO, ({ request_id }) => deliveryGet(request_id)),
 
   tool(
     "list_people",

@@ -24,6 +24,18 @@ const DAILY_LABELS = {
   birthday: "Cumpleaños", date: "Fecha señalada", followup: "Seguimiento",
 };
 
+const milestoneDate = new Intl.DateTimeFormat("es-ES", { dateStyle: "medium", timeStyle: "short" });
+const milestoneStates = { planned: "Previsto", done: "Hecho", cancelled: "Cancelado" };
+
+function MilestoneRow({ item }) {
+  const label = item.origin.uri + (item.origin.locator ? `#${encodeURIComponent(item.origin.locator)}` : "");
+  return <li className="space-y-1 py-3 text-[13px] wrap-anywhere" data-ref={`reminder-${item.id}`} data-hoard-title={item.caption}>
+    <div className="font-semibold">{item.caption}</div>
+    <div className="help"><time dateTime={item.start}>{milestoneDate.format(new Date(item.start))}</time> · {milestoneStates[item.state]}</div>
+    <FamilyLinks className="help" text={`Origen: ${label}`} />
+  </li>;
+}
+
 function ReminderCapture({ today, busy, onSave, onCancel }) {
   const [text, setText] = useState("");
   const [due, setDue] = useState(today);
@@ -217,6 +229,11 @@ export default function Agenda() {
       {capturing && <ReminderCapture today={report.as_of} busy={busy} onSave={saveReminder} onCancel={() => setCapturing(false)} />}
       <DailyAgenda items={report.daily} busy={busy} onContact={talkedToday} onDefer={deferContact}
         onReminder={completeReminder} onCommitment={finishCommitment} />
+      {report.milestones?.length > 0 && <Section className="mb-4" title="Hitos de otras apps">
+        <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
+          {report.milestones.map((item) => <MilestoneRow key={item.id} item={item} />)}
+        </ul>
+      </Section>}
       {report.deferred_followups.length > 0 && <Section className="mb-4" title="Seguimientos aplazados">
         <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
           {report.deferred_followups.map((item) => <li key={item.person_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13px]">

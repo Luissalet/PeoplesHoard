@@ -7,6 +7,7 @@ import { nextBirthday, daysSince, today, addDays } from "./dates.js";
 import { upcomingPersonDates } from "./person-dates.js";
 import { coolingContacts, coolingDays } from "./nudges.js";
 import { upcomingContextItems } from "./contexts.js";
+import { listMilestones } from "./milestones.js";
 
 export function upcomingReport({ days = 30 } = {}) {
   const window = Math.max(1, Math.min(365, Number(days) || 30));
@@ -31,7 +32,10 @@ export function upcomingReport({ days = 30 } = {}) {
   }
   birthdays.sort((a, b) => a.days_until - b.days_until);
 
+  const milestones = listMilestones();
+  const milestoneIds = new Set(milestones.map((item) => item.id));
   const reminders = listReminders({ done: false, due_before: addDays(from, window) })
+    .filter((r) => !milestoneIds.has(r.id))
     .map((r) => ({ ...r, person_name: r.person_id ? byId.get(r.person_id)?.name || null : null }));
 
   const neglected = [];
@@ -84,7 +88,7 @@ export function upcomingReport({ days = 30 } = {}) {
     ...[...contacts.values()].map((p) => ({ kind: "followup", id: p.person_id, person_id: p.person_id, title: p.name })),
   );
 
-  return { days: window, as_of: from, daily, birthdays, dates, reminders, neglected, cooling, cooling_days: coolingDays(), commitments, plans,
+  return { days: window, as_of: from, daily, birthdays, dates, reminders, milestones, neglected, cooling, cooling_days: coolingDays(), commitments, plans,
     deferred_followups: deferred.filter((p) => p.due > from).sort((a, b) => a.due.localeCompare(b.due)),
     summary: summarize(birthdays, reminders, neglected, commitments, dates, cooling, plans) };
 }
