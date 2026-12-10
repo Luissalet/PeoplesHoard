@@ -27,12 +27,39 @@ const DAILY_LABELS = {
 const milestoneDate = new Intl.DateTimeFormat("es-ES", { dateStyle: "medium", timeStyle: "short" });
 const milestoneStates = { planned: "Previsto", done: "Hecho", cancelled: "Cancelado" };
 
-function MilestoneRow({ item }) {
-  const label = item.origin.uri + (item.origin.locator ? `#${encodeURIComponent(item.origin.locator)}` : "");
+function MilestoneRow({ item, busy, onUpdate }) {
+  const [moving, setMoving] = useState(false);
+  const [due, setDue] = useState("");
+  const delivered = item.delivery?.status === "done" ? item.delivery.result : null;
+  const source = delivered || item.origin;
+  const label = source.uri + ((source.locator || item.origin.locator) ? `#${encodeURIComponent(source.locator || item.origin.locator)}` : "");
+  const status = item.delivery?.status;
   return <li className="space-y-1 py-3 text-[13px] wrap-anywhere" data-ref={`reminder-${item.id}`} data-hoard-title={item.caption}>
     <div className="font-semibold">{item.caption}</div>
-    <div className="help"><time dateTime={item.start}>{milestoneDate.format(new Date(item.start))}</time> · {milestoneStates[item.state]}</div>
-    <FamilyLinks className="help" text={`Origen: ${label}`} />
+    <div className="help"><time dateTime={item.start}>{milestoneDate.format(new Date(item.start))}</time>
+      {item.end && <> – <time dateTime={item.end}>{milestoneDate.format(new Date(item.end))}</time></>} · {milestoneStates[item.state]}
+    </div>
+    <FamilyLinks className="help" text={`${delivered ? "Confirmado en origen" : "Origen"}: ${label}`} />
+    <div className="flex flex-wrap gap-2 pt-1">
+      {item.state === "planned" ? <>
+        <button type="button" className="btn btn-sm" aria-expanded={moving} onClick={() => {
+          setDue(item.start.slice(0, 10)); setMoving(!moving);
+        }}>Mover cita</button>
+        <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onUpdate(item.id, { milestone_state: "done" })}>Completar</button>
+        <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onUpdate(item.id, { milestone_state: "cancelled" })}>Cancelar cita</button>
+      </> : <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onUpdate(item.id, { milestone_state: "planned" })}>Reabrir</button>}
+    </div>
+    {moving && <form className="flex flex-wrap items-end gap-2 pt-1" onSubmit={async (event) => {
+      event.preventDefault();
+      if (await onUpdate(item.id, { due })) setMoving(false);
+    }}>
+      <Field label="Nueva fecha"><input className="field field-sm" type="date" value={due} onChange={(event) => setDue(event.target.value)} required /></Field>
+      <button type="submit" className="btn btn-sm btn-primary" disabled={busy}>Guardar fecha</button>
+    </form>}
+    {(status === "pending" || status === "failed") && <div className="help flex flex-wrap items-center gap-2" role="status">
+      {status === "pending" ? "Pendiente de confirmación en origen." : "El origen aún no ha confirmado el cambio."}
+      <button type="button" className="btn-link" disabled={busy} onClick={() => onUpdate(item.id, { retry_milestone: true })}>Reintentar envío</button>
+    </div>}
   </li>;
 }
 
@@ -141,6 +168,12 @@ export default function Agenda() {
     });
     return () => { active = false; };
   }, [nudgesVersion]);
+  const pendingMilestone = report?.milestones?.some((item) => item.delivery?.status === "pending");
+  useEffect(() => {
+    if (!pendingMilestone) return undefined;
+    const timer = setInterval(reloadAgenda, 1500);
+    return () => clearInterval(timer);
+  }, [pendingMilestone]);
   const load = () => {
     reloadAgenda();
     reloadNudges();
@@ -167,6 +200,11 @@ export default function Agenda() {
       setCapturing(false);
       load();
     }
+  };
+  const updateMilestone = async (id, patch) => {
+    const result = await run(() => api.reminders.update(id, patch));
+    if (result) reloadAgenda();
+    return !!result;
   };
 
   const sendNudges = async () => {
@@ -231,7 +269,7 @@ export default function Agenda() {
         onReminder={completeReminder} onCommitment={finishCommitment} />
       {report.milestones?.length > 0 && <Section className="mb-4" title="Hitos de otras apps">
         <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
-          {report.milestones.map((item) => <MilestoneRow key={item.id} item={item} />)}
+          {report.milestones.map((item) => <MilestoneRow key={item.id} item={item} busy={busy} onUpdate={updateMilestone} />)}
         </ul>
       </Section>}
       {report.deferred_followups.length > 0 && <Section className="mb-4" title="Seguimientos aplazados">

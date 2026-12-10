@@ -7,7 +7,7 @@ import * as aliases from "./aliases.js";
 import * as facts from "./facts.js";
 import * as interactions from "./interactions.js";
 import * as reminders from "./reminders.js";
-import { deliveryGet, milestoneRequest, putMilestone } from "./milestones.js";
+import { deliveryGet, milestoneRequest, milestoneState, putMilestone } from "./milestones.js";
 import { upcomingReport } from "./upcoming.js";
 import { daysSince } from "./dates.js";
 import { personBrief } from "./brief.js";
@@ -199,6 +199,14 @@ export const TOOLS = [
   tool("family_delivery_get",
     "Retrieve the receipt for a family delivery.\nSinónimos: estado de entrega, recuperar entrega",
     z.object({ request_id: z.string() }), RO, ({ request_id }) => deliveryGet(request_id)),
+
+  tool("agenda_change_milestone",
+    "Move, complete or cancel a family milestone and send the change back.\nPass its reminder id, and the new local day or state. Calling again with only the id checks or retries the delivery.\nSinónimos: mueve esta cita, cancela en el origen, completa el hito",
+    z.object({ id: z.string(), due: reminders.reminderPatch.shape.due, state: milestoneState.optional() }),
+    { idempotentHint: true },
+    ({ id, due, state }) => reminders.updateReminder(id, {
+      ...(due !== undefined && { due }), ...(state !== undefined && { milestone_state: state }),
+    }, { waitForDelivery: true })),
 
   tool(
     "list_people",

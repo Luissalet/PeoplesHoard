@@ -2,7 +2,8 @@
 // (birthday/followup/custom); nothing here auto-creates birthday reminders —
 // those are computed live in upcoming.js from the birthday field.
 import { z } from "zod";
-import { db, uid, now } from "./db.js";
+import { db, uid, now, transaction } from "./db.js";
+import { getMilestone, recordMilestoneChange, sendMilestoneChanges } from "./milestones.js";
 
 export const REMINDER_KINDS = ["birthday", "followup", "custom"];
 const dueField = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Usa YYYY-MM-DD.");
@@ -18,6 +19,8 @@ export const reminderPatch = z.object({
   text: z.string().trim().min(1).max(2000).optional(),
   kind: z.enum(REMINDER_KINDS).optional(),
   done: z.boolean().optional(),
+  milestone_state: z.enum(["planned", "done", "cancelled"]).optional(),
+  retry_milestone: z.boolean().optional(),
 });
 
 const row = (r) => (r ? { ...r, done: !!r.done } : null);
@@ -60,14 +63,24 @@ export function createReminder(input) {
   return getReminder(id);
 }
 
-export function updateReminder(id, patch) {
+export function updateReminder(id, patch, { fromOrigin = false, waitForDelivery = false } = {}) {
   const current = getReminder(id);
   if (!current) return null;
   const data = reminderPatch.parse(patch);
+  const milestone = fromOrigin ? null : getMilestone(id);
   const next = { ...current, ...data };
-  db().prepare("UPDATE reminders SET due = ?, text = ?, kind = ?, done = ? WHERE id = ?")
-    .run(next.due, next.text, next.kind, next.done ? 1 : 0, id);
-  return getReminder(id);
+  if (milestone && data.milestone_state) next.done = data.milestone_state !== "planned";
+  transaction(() => {
+    db().prepare("UPDATE reminders SET due = ?, text = ?, kind = ?, done = ? WHERE id = ?")
+      .run(next.due, next.text, next.kind, next.done ? 1 : 0, id);
+    if (milestone) recordMilestoneChange(milestone, next, data);
+  });
+  const reminder = getReminder(id);
+  if (!milestone) return reminder;
+  const transfer = sendMilestoneChanges(id);
+  if (waitForDelivery) return transfer.then((updated) => ({ ...reminder, milestone: updated }));
+  transfer.catch(() => {});
+  return { ...reminder, milestone: getMilestone(id) };
 }
 
 export function completeReminder(id) {

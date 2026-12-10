@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { db, transaction } from "./db.js";
-import { localDate } from "./dates.js";
+import { db, transaction, uid } from "./db.js";
+import { addDays, daysBetween, localDate } from "./dates.js";
 import { createReminder, updateReminder } from "./reminders.js";
+import { call } from "./hoard-link.js";
 
 const ref = z.object({ uri: z.string(), locator: z.string().optional(), revision: z.string() });
 export const milestoneState = z.enum(["planned", "done", "cancelled"]);
@@ -14,8 +15,14 @@ export const milestoneRequest = z.object({
   project: ref, payload,
 });
 
-const select = `SELECT m.*, r.text AS caption FROM agenda_milestones m JOIN reminders r ON r.id = m.reminder_id`;
-const present = (row) => row ? { id: row.reminder_id, revision: String(row.revision), caption: row.caption, ...JSON.parse(row.record) } : null;
+const select = `SELECT m.*, r.text AS caption, (
+  SELECT COALESCE(o.response, '{"status":"pending"}') FROM agenda_change_outbox o
+  WHERE o.reminder_id = m.reminder_id
+  ORDER BY CASE WHEN json_extract(o.response, '$.status') = 'done' THEN 1 ELSE 0 END,
+    CASE WHEN json_extract(o.response, '$.status') = 'done' THEN -o.rowid ELSE o.rowid END LIMIT 1
+) AS delivery FROM agenda_milestones m JOIN reminders r ON r.id = m.reminder_id`;
+const present = (row) => row ? { id: row.reminder_id, revision: String(row.revision), caption: row.caption,
+  ...JSON.parse(row.record), delivery: row.delivery ? JSON.parse(row.delivery) : null } : null;
 const reminderUrl = (id) => `/#/agenda?marcar=${encodeURIComponent(`reminder-${id}`)}`;
 
 export function listMilestones() {
@@ -31,6 +38,51 @@ export function deliveryGet(requestId) {
   return found ? JSON.parse(found.response) : { status: "missing", request_id: requestId };
 }
 
+export function recordMilestoneChange(item, next, patch) {
+  const { id, revision, caption, delivery, ...record } = item;
+  const offset = daysBetween(localDate(item.start), next.due);
+  const shift = (value) => value && offset ? addDays(value.slice(0, 10), offset) + value.slice(10) : value;
+  const start = shift(item.start);
+  const end = shift(item.end);
+  const state = patch.milestone_state ?? (patch.done === undefined ? item.state : patch.done ? "done" : "planned");
+  if (state === item.state && start === item.start) return;
+  const updated = Number(revision) + 1;
+  const request = {
+    v: 1, request_id: uid(), flow_id: item.flow_id,
+    origin: { uri: `hoard://people/reminder/${id}`, revision: String(updated) },
+    scope: item.scope, project: item.project,
+    payload: { key: item.key, start, end, state, original: item.origin },
+  };
+  db().prepare("UPDATE agenda_milestones SET record = ?, revision = ? WHERE reminder_id = ?")
+    .run(JSON.stringify({ ...record, start, end, state }), updated, id);
+  db().prepare("INSERT INTO agenda_change_outbox (request_id, reminder_id, request) VALUES (?, ?, ?)")
+    .run(request.request_id, id, JSON.stringify(request));
+}
+
+const sending = new Map();
+export function sendMilestoneChanges(id) {
+  if (sending.has(id)) return sending.get(id);
+  const work = (async () => {
+    const pending = db().prepare(`SELECT request_id, request, response FROM agenda_change_outbox WHERE reminder_id = ?
+      AND (response IS NULL OR json_extract(response, '$.status') <> 'done') ORDER BY rowid LIMIT 1`);
+    for (let entry = pending.get(id); entry; entry = pending.get(id)) {
+      const request = JSON.parse(entry.request);
+      const app = /^hoard:\/\/([^/]+)/.exec(request.payload.original.uri)?.[1];
+      const previous = entry.response && JSON.parse(entry.response);
+      const response = !app ? null : previous?.status === "pending" && previous.job_id
+        ? await call(app, "family_delivery_get", { request_id: request.request_id }, { timeoutMs: 10000 })
+        : await call(app, "agenda_apply_change", request, { timeoutMs: 10000 });
+      const result = response?.ok && ["done", "pending", "failed"].includes(response.result?.status)
+        ? response.result : { status: "failed", request_id: entry.request_id, code: "origin_unavailable", retryable: true };
+      db().prepare("UPDATE agenda_change_outbox SET response = ? WHERE request_id = ?").run(JSON.stringify(result), entry.request_id);
+      if (result.status !== "done") break;
+    }
+    return getMilestone(id);
+  })().finally(() => sending.delete(id));
+  sending.set(id, work);
+  return work;
+}
+
 export function putMilestone(request) {
   const { request_id, flow_id, origin, scope, project, payload: item } = request;
   const serialized = JSON.stringify(request);
@@ -41,7 +93,7 @@ export function putMilestone(request) {
 
     const previous = db().prepare(`${select} WHERE m.origin_uri = ? AND m.milestone_key = ?`).get(origin.uri, item.key);
     const changes = { text: item.caption, due: localDate(item.start), done: item.state !== "planned" };
-    const reminder = previous ? updateReminder(previous.reminder_id, changes) : createReminder(changes);
+    const reminder = previous ? updateReminder(previous.reminder_id, changes, { fromOrigin: true }) : createReminder(changes);
     if (!previous && changes.done) updateReminder(reminder.id, { done: true });
     const revision = (previous?.revision || 0) + 1;
     const { caption, ...details } = item;

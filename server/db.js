@@ -252,6 +252,15 @@ export const MIGRATIONS = [
     response TEXT NOT NULL
   );
   `,
+  `
+  CREATE TABLE agenda_change_outbox (
+    request_id TEXT PRIMARY KEY,
+    reminder_id TEXT NOT NULL REFERENCES agenda_milestones(reminder_id) ON DELETE CASCADE,
+    request TEXT NOT NULL,
+    response TEXT
+  );
+  CREATE INDEX agenda_change_reminder ON agenda_change_outbox(reminder_id);
+  `,
 ];
 
 let database = null;

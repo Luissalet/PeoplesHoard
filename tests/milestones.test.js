@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bootServer } from "./helpers.js";
+import { startFakeHub } from "./fake-hub.js";
 import { addDays, today } from "../server/dates.js";
 
 const request = (key, day) => ({
@@ -30,4 +31,43 @@ test("receiving and updating a milestone preserves its native reminder and its r
   assert.equal(upcoming.milestones[0].start, `${next}T12:00:00+01:00`);
   const { body: agenda } = await server.call("GET", `/api/family/agenda?from=${day}&to=${next}`, undefined, { Authorization: `Bearer ${server.token}` });
   assert.match(agenda.items[0].url, /#\/agenda\?marcar=reminder-/);
+});
+
+test("moving and cancelling equal captions update the correct origins and a retry keeps its request id", async (t) => {
+  const hub = await startFakeHub();
+  const hubBefore = process.env.HOARD_HUB_URL;
+  process.env.HOARD_HUB_URL = hub.url;
+  const server = await bootServer();
+  t.after(async () => {
+    await server.stop();
+    await hub.stop();
+    if (hubBefore === undefined) delete process.env.HOARD_HUB_URL;
+    else process.env.HOARD_HUB_URL = hubBefore;
+  });
+  const calls = [];
+  hub.state.tools["talos.agenda_apply_change"] = (request) => {
+    calls.push(request);
+    if (calls.length === 1) return { __error: { status: 503, error: "Simulated connection loss" } };
+    return { status: "done", request_id: request.request_id,
+      result: { ...request.payload.original, revision: "2" }, outputs: [], details: {} };
+  };
+  const day = today();
+  const first = request("first", day);
+  const second = request("second", day);
+  const create = async (input) => (await server.agent("agenda_put_milestone", input)).body.result.uri.split("/").at(-1);
+  const firstId = await create(first);
+  const secondId = await create(second);
+  assert.notEqual(firstId, secondId);
+  const next = addDays(day, 1);
+  const change = async (body) => (await server.agent("agenda_change_milestone", body)).body.milestone;
+  assert.equal((await change({ id: firstId, due: next })).delivery.status, "failed");
+  assert.equal((await change({ id: firstId })).delivery.result.revision, "2");
+  const cancelled = await change({ id: secondId, state: "cancelled" });
+  assert.equal(cancelled.state, "cancelled");
+  assert.deepEqual(calls.map(({ payload }) => [payload.key, payload.state, payload.start]), [
+    ["first", "planned", `${next}T12:00:00+01:00`], ["first", "planned", `${next}T12:00:00+01:00`],
+    ["second", "cancelled", `${day}T12:00:00+01:00`],
+  ]);
+  assert.deepEqual(calls[0], calls[1]);
+  assert.deepEqual(cancelled.delivery.result, { ...second.origin, revision: "2" });
 });
