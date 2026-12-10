@@ -4,7 +4,7 @@
 import { z } from "zod";
 import { db, uid, now, transaction } from "./db.js";
 import { getMilestone, recordMilestoneChange, sendMilestoneChanges } from "./milestones.js";
-import { localDate } from "./dates.js";
+import { addDays, localDate, today } from "./dates.js";
 
 export const REMINDER_KINDS = ["birthday", "followup", "custom"];
 const dueField = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Usa YYYY-MM-DD.");
@@ -27,7 +27,11 @@ export const reminderPatch = z.object({
   retry_milestone: z.boolean().optional(),
 });
 
-const row = (r) => (r ? { ...r, done: !!r.done } : null);
+function row(r) {
+  if (!r) return null;
+  const { origin, ...fields } = r;
+  return { ...fields, done: !!r.done, ...(origin && { origin: JSON.parse(origin) }) };
+}
 
 export function listReminders({ person_id, done, due_before, due_after } = {}) {
   const clauses = [];
@@ -57,13 +61,20 @@ export function getReminder(id) {
 }
 
 export function createReminder(input) {
-  const data = reminderInput.parse(input);
+  const milestone = input.milestone_id ? getMilestone(input.milestone_id) : null;
+  if (input.milestone_id && !milestone) throw Object.assign(new Error("No existe esa cita."), { status: 404 });
+  const data = reminderInput.parse(milestone ? {
+    ...input, text: input.text ?? milestone.caption,
+    due: input.due ?? [today(), addDays(localDate(milestone.start), -1)].sort().at(-1),
+  } : input);
+  const source = milestone?.delivery?.status === "done" ? milestone.delivery.result : undefined;
+  const origin = milestone ? { ...milestone.origin, ...source } : null;
   if (data.person_id && !db().prepare("SELECT 1 FROM people WHERE id = ?").get(data.person_id))
     throw Object.assign(new Error("La persona no existe."), { status: 400 });
   const id = uid();
   db()
-    .prepare("INSERT INTO reminders (id, person_id, due, text, done, kind, created_at) VALUES (?, ?, ?, ?, 0, ?, ?)")
-    .run(id, data.person_id, data.due, data.text, data.kind, now());
+    .prepare("INSERT INTO reminders (id, person_id, due, text, done, kind, created_at, origin) VALUES (?, ?, ?, ?, 0, ?, ?, ?)")
+    .run(id, data.person_id, data.due, data.text, data.kind, now(), origin ? JSON.stringify(origin) : null);
   return getReminder(id);
 }
 

@@ -210,6 +210,11 @@ export const TOOLS = [
       ...(start !== undefined && { milestone_start: start }), ...(end !== undefined && { milestone_end: end }),
     }, { waitForDelivery: true })),
 
+  tool("agenda_remind_about_milestone",
+    "Create a reminder attached to a family milestone's origin.\nDefaults to the appointment title and the day before, or today if the day before has passed.\nSinónimos: recuérdame la cita, recordatorio del acuerdo, avísame de la reserva",
+    z.object({ id: z.string(), due: reminders.reminderPatch.shape.due, text: reminders.reminderPatch.shape.text }),
+    {}, ({ id, due, text }) => ({ reminder: reminders.createReminder({ milestone_id: id, due, text }) })),
+
   tool(
     "list_people",
     "List active or archived people, optionally filtered by circle, up to limit.\nSinónimos: contactos, archivadas, agenda, mis amigos, mi familia, mis compañeros de",

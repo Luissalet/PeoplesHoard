@@ -32,11 +32,16 @@ function localDateTimeValue(value) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
-function MilestoneRow({ item, busy, onUpdate }) {
+function OriginLink({ source, label = "Origen" }) {
+  const uri = source.uri + (source.locator ? `#${encodeURIComponent(source.locator)}` : "");
+  return <FamilyLinks className="help" text={`${label}: ${uri}`} />;
+}
+
+function MilestoneRow({ item, today, busy, onUpdate, onSaveReminder }) {
   const [move, setMove] = useState(null);
+  const [reminding, setReminding] = useState(false);
   const delivered = item.delivery?.status === "done" ? item.delivery.result : null;
-  const source = delivered || item.origin;
-  const label = source.uri + ((source.locator || item.origin.locator) ? `#${encodeURIComponent(source.locator || item.origin.locator)}` : "");
+  const source = { ...item.origin, ...delivered };
   const status = item.delivery?.status;
   const retrying = status === "failed" && item.delivery.retryable;
   const changeStart = (start) => setMove((form) => {
@@ -49,15 +54,19 @@ function MilestoneRow({ item, busy, onUpdate }) {
     <div className="help"><time dateTime={item.start}>{milestoneDate.format(new Date(item.start))}</time>
       {item.end && <> – <time dateTime={item.end}>{milestoneDate.format(new Date(item.end))}</time></>} · {milestoneStates[item.state]}
     </div>
-    <FamilyLinks className="help" text={`${delivered ? "Confirmado en origen" : "Origen"}: ${label}`} />
+    <OriginLink source={source} label={delivered ? "Confirmado en origen" : "Origen"} />
     <div className="flex flex-wrap gap-2 pt-1">
       {item.state === "planned" ? <>
         <button type="button" className="btn btn-sm" aria-expanded={!!move} onClick={() => {
+          setReminding(false);
           setMove(move ? null : { start: localDateTimeValue(item.start), end: item.end ? localDateTimeValue(item.end) : "" });
         }}>Mover cita</button>
         <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onUpdate(item.id, { milestone_state: "done" })}>Completar</button>
         <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onUpdate(item.id, { milestone_state: "cancelled" })}>Cancelar cita</button>
       </> : <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onUpdate(item.id, { milestone_state: "planned" })}>Reabrir</button>}
+      <button type="button" className="btn btn-sm" aria-expanded={reminding} onClick={() => {
+        setMove(null); setReminding(!reminding);
+      }}>Añadir recordatorio</button>
     </div>
     {move && <form className="flex flex-wrap items-end gap-2 pt-1" onSubmit={async (event) => {
       event.preventDefault();
@@ -69,6 +78,7 @@ function MilestoneRow({ item, busy, onUpdate }) {
       <Field label="Fin (opcional)"><input className="field field-sm max-w-full" type="datetime-local" value={move.end} onChange={(event) => setMove((current) => ({ ...current, end: event.target.value }))} /></Field>
       <button type="submit" className="btn btn-sm btn-primary" disabled={busy}>Guardar horario</button>
     </form>}
+    {reminding && <ReminderCapture today={today} milestone={item} busy={busy} onSave={onSaveReminder} onCancel={() => setReminding(false)} />}
     {(status === "pending" || status === "failed") && <div className="help flex flex-wrap items-center gap-2" role="status">
       {status === "pending" ? "Pendiente de confirmación en origen." : retrying ? "Cambio guardado. Se reintentará el envío." : "El origen no ha aceptado el cambio."}
       <button type="button" className="btn-link" disabled={busy} onClick={() => onUpdate(item.id, { retry_milestone: true })}>Reintentar ahora</button>
@@ -76,15 +86,20 @@ function MilestoneRow({ item, busy, onUpdate }) {
   </li>;
 }
 
-function ReminderCapture({ today, busy, onSave, onCancel }) {
-  const [text, setText] = useState("");
-  const [due, setDue] = useState(today);
+function ReminderCapture({ today, milestone, busy, onSave, onCancel }) {
+  const [text, setText] = useState(milestone?.caption ?? "");
+  const [due, setDue] = useState(() => {
+    if (!milestone) return today;
+    const previous = new Date(milestone.start);
+    previous.setDate(previous.getDate() - 1);
+    return [localDateTimeValue(previous).slice(0, 10), today].sort().at(-1);
+  });
   return (
-    <form className="panel mb-4 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]" onSubmit={(event) => {
+    <form className={milestone ? "grid items-end gap-2 pt-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]" : "panel mb-4 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]"} onSubmit={async (event) => {
       event.preventDefault();
-      onSave({ text, due });
+      if (await onSave({ text, due, ...(milestone && { milestone_id: milestone.id }) })) onCancel();
     }}>
-      <Field label="Recordatorio" help="Puedes pegar un enlace de la familia.">
+      <Field label="Recordatorio" help={milestone ? undefined : "Puedes pegar un enlace de la familia."}>
         <input className="field" value={text} onChange={(event) => setText(event.target.value)} required autoFocus />
       </Field>
       <Field label="Fecha">
@@ -116,13 +131,13 @@ function ContactActions({ item, busy, onContact, onDefer }) {
   );
 }
 
-function DailyAgenda({ items, milestones, busy, onContact, onDefer, onReminder, onCommitment, onMilestone }) {
+function DailyAgenda({ items, milestones, today, busy, onContact, onDefer, onReminder, onCommitment, onMilestone, onSaveReminder }) {
   return (
     <Section title="Hoy" className="mb-4">
       {items.length ? (
         <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
           {items.map((item) => {
-            if (item.kind === "milestone") return <MilestoneRow key={item.id} item={milestones.get(item.id)} busy={busy} onUpdate={onMilestone} />;
+            if (item.kind === "milestone") return <MilestoneRow key={item.id} item={milestones.get(item.id)} today={today} busy={busy} onUpdate={onMilestone} onSaveReminder={onSaveReminder} />;
             const person = item.person_id ? `#/personas/${encodeURIComponent(item.person_id)}` : null;
             const href = item.kind === "context-item" || item.kind === "commitment"
               ? `#/abrir/${item.kind}/${encodeURIComponent(item.id)}` : person;
@@ -137,6 +152,7 @@ function DailyAgenda({ items, milestones, busy, onContact, onDefer, onReminder, 
                     {item.person_name && <> · {item.kind === "reminder" && person ? <a href={person} className="btn-link">{item.person_name}</a> : item.person_name}</>}
                     {item.due && ` · ${dateLabel(item.due)}`}
                   </div>
+                  {item.origin && <OriginLink source={item.origin} />}
                 </div>
                 {item.kind === "reminder" && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onReminder(item.id)}>Hecho</button>}
                 {item.kind === "commitment" && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onCommitment(item.id)}>Cumplido</button>}
@@ -211,10 +227,8 @@ export default function Agenda() {
   };
   const saveReminder = async (data) => {
     const out = await run(() => api.reminders.addGeneral(data), "Recordatorio guardado.");
-    if (out) {
-      setCapturing(false);
-      load();
-    }
+    if (out) load();
+    return !!out;
   };
   const updateMilestone = async (id, patch) => {
     const result = await run(() => api.reminders.update(id, patch));
@@ -283,11 +297,11 @@ export default function Agenda() {
     >
       {agendaFailure}
       {capturing && <ReminderCapture today={report.as_of} busy={busy} onSave={saveReminder} onCancel={() => setCapturing(false)} />}
-      <DailyAgenda items={report.daily} milestones={milestones} busy={busy} onContact={talkedToday} onDefer={deferContact}
-        onReminder={completeReminder} onCommitment={finishCommitment} onMilestone={updateMilestone} />
+      <DailyAgenda items={report.daily} milestones={milestones} today={report.as_of} busy={busy} onContact={talkedToday} onDefer={deferContact}
+        onReminder={completeReminder} onCommitment={finishCommitment} onMilestone={updateMilestone} onSaveReminder={saveReminder} />
       {otherMilestones.length > 0 && <Section className="mb-4" title="Otros hitos de la familia">
         <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
-          {otherMilestones.map((item) => <MilestoneRow key={item.id} item={item} busy={busy} onUpdate={updateMilestone} />)}
+          {otherMilestones.map((item) => <MilestoneRow key={item.id} item={item} today={report.as_of} busy={busy} onUpdate={updateMilestone} onSaveReminder={saveReminder} />)}
         </ul>
       </Section>}
       {report.deferred_followups.length > 0 && <Section className="mb-4" title="Seguimientos aplazados">
@@ -336,6 +350,7 @@ export default function Agenda() {
                 <li key={r.id} className="flex items-start justify-between gap-2 py-2 text-[13px]">
                   <div>
                     <FamilyLinks as="div" className="wrap-anywhere" text={r.text} />
+                    {r.origin && <OriginLink source={r.origin} />}
                     <div className="help">
                       {dateLabel(r.due)}
                       {r.person_name && <> · <a href={`#/personas/${r.person_id}`} style={{ color: "var(--accent)" }}>{r.person_name}</a></>}

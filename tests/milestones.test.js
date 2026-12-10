@@ -169,3 +169,20 @@ test("the downloadable calendar keeps each appointment's instant, exact link and
   await put({ ...event, request_id: "cancelled-calendar", payload: { ...event.payload, state: "cancelled" } });
   assert.deepEqual(await download(), []);
 });
+
+test("a reminder made from an appointment preserves its origin and defaults to the previous day", async (t) => {
+  const server = await bootServer();
+  t.after(() => server.stop());
+  const day = today();
+  const input = request("followup", addDays(day, 1));
+  const { body: inserted } = await server.agent("agenda_put_milestone", input);
+  const id = inserted.result.uri.split("/").at(-1);
+  const { body: native } = await server.call("POST", "/api/reminders", { milestone_id: id });
+  assert.equal(native.due, day);
+  assert.equal(native.text, input.payload.caption);
+  assert.deepEqual(native.origin, input.origin);
+  const { body: agent } = await server.agent("agenda_remind_about_milestone", { id, text: "Preparar la cita" });
+  assert.deepEqual(agent.reminder.origin, input.origin);
+  const { body: agenda } = await server.call("GET", "/api/upcoming");
+  assert.deepEqual(agenda.daily.find((item) => item.id === agent.reminder.id).origin, input.origin);
+});
