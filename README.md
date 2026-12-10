@@ -44,6 +44,12 @@ The app works on its own and exposes the same data to an assistant through MCP. 
 - **Descargar calendario** exports birthdays, special dates, open reminders, dated open commitments and dated plans and pending items from contexts as an `.ics` file.
 - Agenda shows the digest notices and can send pending ones to the hub on demand.
 
+**Family agenda**
+- **Today** gathers overdue items, today's tasks, special dates and follow-ups. From there you create and complete reminders and postpone or reactivate contacts.
+- The agenda receives milestones sent by other apps (deadlines, appointments, reviews) and returns changes made here to their source. Appointments are searchable by text and state, their start and end can be edited, they export with times and links and they create reminders that link back to their origin.
+- Repeating reminders can be rescheduled from their row; contact follow-ups are rescheduled across agendas. Pending deliveries resume on their own.
+- Each entry opens its exact record in the source app. A person or a context shows related family records.
+
 **Import, export and backup**
 - **Importar contactos** previews and imports `.vcf` files (vCard 2.1, 3.0 and 4.0). It matches by the app's UID, e-mail, phone or a unique exact name, fills empty profile fields and adds missing contact details.
 - **Exportar contactos** downloads selected contacts as vCard 4.0. You can also download a single card from the person's page.

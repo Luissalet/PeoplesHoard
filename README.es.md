@@ -44,6 +44,12 @@ La app funciona por sí sola y ofrece los mismos datos a un asistente por MCP. E
 - **Descargar calendario** exporta en `.ics` los cumpleaños, fechas señaladas, recordatorios abiertos, compromisos abiertos con fecha y planes y pendientes con fecha de los contextos.
 - La agenda muestra los avisos del resumen y permite enviar al hub los pendientes en el momento.
 
+**Agenda de la familia**
+- **Hoy** reúne vencidos, tareas del día, fechas señaladas y seguimientos. Desde ahí se crean y completan recordatorios y se aplazan o reactivan contactos.
+- La agenda recibe los hitos que envían otras apps (plazos, citas, revisiones) y devuelve a su origen los cambios hechos aquí. Las citas se buscan por texto y estado, se les cambia inicio y fin, se exportan con horas y enlaces y generan recordatorios con el enlace a su origen.
+- Recordatorios repetidos y reprogramables desde su fila; los seguimientos de contactos se reprograman en todas las agendas. Los envíos que quedaron pendientes se reanudan solos.
+- Cada entrada abre su registro exacto en la app de origen. Una persona o un contexto muestra los registros relacionados de la familia.
+
 **Importar, exportar y copias**
 - **Importar contactos** previsualiza e importa archivos `.vcf` (vCard 2.1, 3.0 y 4.0). Busca coincidencias por identificador de la app, correo, teléfono o nombre exacto único. Rellena los campos vacíos de la ficha y añade los datos de contacto que faltan.
 - **Exportar contactos** descarga los contactos seleccionados en vCard 4.0. También puedes descargar uno desde la ficha de la persona.
