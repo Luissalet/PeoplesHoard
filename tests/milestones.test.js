@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { bootServer } from "./helpers.js";
 import { startFakeHub } from "./fake-hub.js";
 import { resumeMilestoneChanges } from "../server/milestones.js";
+import { parseIcs } from "../server/hoard-commons/ics.js";
 import { addDays, today } from "../server/dates.js";
 
 const request = (key, day) => ({
@@ -143,4 +144,28 @@ test("a new start keeps the native reminder and shifts its end, which can then b
   assert.equal((await patch({ end })).end, end);
   assert.equal(hub.state.calls.at(-1).arguments.payload.end, end);
   assert.equal((await patch({ end: null })).end, undefined);
+});
+
+test("the downloadable calendar keeps each appointment's instant, exact link and identity", async (t) => {
+  const server = await bootServer();
+  t.after(() => server.stop());
+  const day = today();
+  const event = request("calendar", day);
+  event.payload.end = `${day}T13:00:00+01:00`;
+  const put = async (input) => (await server.agent("agenda_put_milestone", input)).body;
+  const download = async () => parseIcs(await (await fetch(`${server.base}/api/calendar.ics`)).text());
+  const receipt = await put(event);
+  const items = await download();
+  assert.equal(items.length, 1);
+  const [first] = items;
+  assert.equal(first.all_day, false);
+  assert.equal(Date.parse(first.start), Date.parse(event.payload.start));
+  assert.equal(Date.parse(first.end), Date.parse(event.payload.end));
+  assert.equal(new URL(first.url).hash, receipt.details.url.slice(1));
+  await put({ ...event, request_id: "moved-calendar", payload: { ...event.payload, start: `${day}T11:00:00+01:00` } });
+  const [moved] = await download();
+  assert.equal(moved.uid, first.uid);
+  assert.notEqual(moved.start, first.start);
+  await put({ ...event, request_id: "cancelled-calendar", payload: { ...event.payload, state: "cancelled" } });
+  assert.deepEqual(await download(), []);
 });

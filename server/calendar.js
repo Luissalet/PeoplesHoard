@@ -1,6 +1,8 @@
 // Downloadable iCalendar snapshot of the address book's dated events.
 import { listPeople } from "./people.js";
 import { listReminders } from "./reminders.js";
+import { listMilestones, milestonePath } from "./milestones.js";
+import { getPublicUrl } from "./agenda.js";
 import { listCommitments } from "./commitments.js";
 import { parseBirthday, today } from "./dates.js";
 import { upcomingPersonDates } from "./person-dates.js";
@@ -39,8 +41,15 @@ export function calendarFeed({ from = today(), generatedAt = new Date() } = {}) 
       summary: `${d.label} · ${d.name}` });
     dates++;
   }
+  const milestones = listMilestones();
+  const milestoneIds = new Set(milestones.map((item) => item.id));
+  for (const item of milestones) {
+    if (item.state !== "planned") continue;
+    events.push({ uid: `reminder-${item.id}@peoples-hoard.local`, start: item.start, end: item.end, summary: item.caption,
+      url: getPublicUrl() + milestonePath(item.id), categories: ["Cita"] });
+  }
   for (const reminder of listReminders({ done: false })) {
-    if (parseIso(reminder.due) !== reminder.due) continue;
+    if (milestoneIds.has(reminder.id) || parseIso(reminder.due) !== reminder.due) continue;
     const person = byId.get(reminder.person_id);
     events.push({ uid: `reminder-${reminder.id}@peoples-hoard.local`, start: reminder.due, all_day: true, summary: reminder.text,
       ...(person ? { description: `Contacto: ${person.name}` } : {}) });

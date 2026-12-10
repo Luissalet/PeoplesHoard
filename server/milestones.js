@@ -23,7 +23,7 @@ const select = `SELECT m.*, r.text AS caption, (
 ) AS delivery FROM agenda_milestones m JOIN reminders r ON r.id = m.reminder_id`;
 const present = (row) => row ? { id: row.reminder_id, revision: String(row.revision), caption: row.caption,
   ...JSON.parse(row.record), delivery: row.delivery ? JSON.parse(row.delivery) : null } : null;
-const reminderUrl = (id) => `/#/agenda?marcar=${encodeURIComponent(`reminder-${id}`)}`;
+export const milestonePath = (id) => `/#/agenda?marcar=${encodeURIComponent(`reminder-${id}`)}`;
 
 export function listMilestones() {
   return db().prepare(select).all().map(present).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
@@ -118,7 +118,7 @@ export function putMilestone(request) {
       .run(reminder.id, origin.uri, item.key, revision, record);
 
     const result = { uri: `hoard://people/reminder/${reminder.id}`, locator: `reminder-${reminder.id}`, revision: String(revision) };
-    const response = { status: "done", request_id, result, outputs: [result], details: { key: item.key, original: origin, url: reminderUrl(reminder.id) } };
+    const response = { status: "done", request_id, result, outputs: [result], details: { key: item.key, original: origin, url: milestonePath(reminder.id) } };
     db().prepare("INSERT INTO agenda_deliveries VALUES (?, ?, ?)").run(request_id, serialized, JSON.stringify(response));
     return response;
   });

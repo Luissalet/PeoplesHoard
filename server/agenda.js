@@ -3,7 +3,7 @@
 import { listPeople } from "./people.js";
 import { listCommitments } from "./commitments.js";
 import { listReminders } from "./reminders.js";
-import { listMilestones } from "./milestones.js";
+import { listMilestones, milestonePath } from "./milestones.js";
 import { upcomingPersonDates, personDateTitle } from "./person-dates.js";
 import { agendaContextItems } from "./contexts.js";
 import { parseBirthday, addDays, localDate, today as todayLocal } from "./dates.js";
@@ -87,7 +87,7 @@ export function agendaItems(from, to, _sphere = "", { today = todayLocal() } = {
   for (const m of milestones) {
     if (m.state !== "planned" || !inRange(localDate(m.start), from, to) || (_sphere && _sphere !== m.scope.sphere)) continue;
     items.push({ id: `people:reminder:${m.id}`, title: m.caption, start: m.start, end: m.end, all_day: false,
-      kind: "appointment", url: markItem(`${publicUrl}/#/agenda`, "reminder", m.id), sphere: m.scope.sphere,
+      kind: "appointment", url: publicUrl + milestonePath(m.id), sphere: m.scope.sphere,
       details: { key: m.key, original: m.origin } });
   }
   for (const r of listReminders({ done: false, due_before: to })) {
