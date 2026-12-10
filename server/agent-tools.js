@@ -184,6 +184,15 @@ export const TOOLS = [
     },
   ),
 
+  tool("reminder_reschedule",
+    "Move a reminder to another day.\nKeeps the reminder id, source and recurrence. The new date is reflected in the family agenda.\nSinónimos: cambia el día del recordatorio, aplaza el aviso",
+    z.object({ id: z.string().min(1), due: reminders.reminderInput.shape.due }), { idempotentHint: true },
+    ({ id, due }) => {
+      const reminder = reminders.updateReminder(id, { due });
+      if (!reminder) fail("Ese recordatorio no existe.", { status: 404 });
+      return { reminder };
+    }),
+
   tool(
     "upcoming",
     "Today's agenda and what is coming in the next N days.\nThe daily list contains overdue and due work, today's birthdays and special dates, and contact follow-ups. The rest of the report looks ahead N days (default 30).\nSinónimos: hoy, cumpleaños, felicitar, hace cuánto no hablo con, qué tengo pendiente, próximos días, agenda",

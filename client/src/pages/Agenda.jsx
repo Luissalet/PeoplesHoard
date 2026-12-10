@@ -150,7 +150,7 @@ function ReminderCapture({ today, milestone, busy, onSave, onCancel }) {
         <input className="field" type="date" value={due} onChange={(event) => setDue(event.target.value)} required />
       </Field>
       <Field label="Repetición">
-        <select className="field" value={kind} onChange={(event) => setKind(event.target.value)}>
+        <select className="field" aria-label="Repetición" value={kind} onChange={(event) => setKind(event.target.value)}>
           <option value="custom">Una vez</option>
           {Object.entries(recurrence).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
@@ -163,10 +163,21 @@ function ReminderCapture({ today, milestone, busy, onSave, onCancel }) {
   );
 }
 
-function ReminderActions({ item, kind, busy, onComplete, onStopRepeat }) {
-  return <div className="flex flex-wrap items-center gap-2">
-    <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onComplete(item.id, item.due)}>Hecho</button>
-    {recurrence[kind] && <button type="button" className="btn-link" disabled={busy} onClick={() => onStopRepeat(item.id)}>Dejar de repetir</button>}
+function ReminderActions({ item, kind, busy, onComplete, onStopRepeat, onReschedule }) {
+  const [due, setDue] = useState(null);
+  return <div className="space-y-2">
+    <div className="flex flex-wrap items-center gap-2">
+      <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onComplete(item.id, item.due)}>Hecho</button>
+      <button type="button" className="btn btn-sm" aria-expanded={due !== null} onClick={() => setDue(due === null ? item.due : null)}>Cambiar fecha</button>
+      {recurrence[kind] && <button type="button" className="btn-link" disabled={busy} onClick={() => onStopRepeat(item.id)}>Dejar de repetir</button>}
+    </div>
+    {due !== null && <form className="flex flex-wrap items-end gap-2" onSubmit={async (event) => {
+      event.preventDefault();
+      if (await onReschedule(item.id, due)) setDue(null);
+    }}>
+      <Field label="Nueva fecha"><input className="field field-sm" type="date" value={due} onChange={(event) => setDue(event.target.value)} required /></Field>
+      <button type="submit" className="btn btn-sm btn-primary" disabled={busy}>Guardar fecha</button>
+    </form>}
   </div>;
 }
 
@@ -188,7 +199,7 @@ function ContactActions({ item, busy, onContact, onDefer }) {
   );
 }
 
-function DailyAgenda({ items, milestones, today, busy, onContact, onDefer, onReminder, onStopRepeat, onCommitment, onMilestone, onSaveReminder }) {
+function DailyAgenda({ items, milestones, today, busy, onContact, onDefer, onReminder, onStopRepeat, onReschedule, onCommitment, onMilestone, onSaveReminder }) {
   return (
     <Section title="Hoy" className="mb-4">
       {items.length ? (
@@ -212,7 +223,8 @@ function DailyAgenda({ items, milestones, today, busy, onContact, onDefer, onRem
                   </div>
                   {item.origin && <OriginLink source={item.origin} />}
                 </div>
-                {item.kind === "reminder" && <ReminderActions item={item} kind={item.reminder_kind} busy={busy} onComplete={onReminder} onStopRepeat={onStopRepeat} />}
+                {item.kind === "reminder" && <ReminderActions item={item} kind={item.reminder_kind} busy={busy}
+                  onComplete={onReminder} onStopRepeat={onStopRepeat} onReschedule={onReschedule} />}
                 {item.kind === "commitment" && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onCommitment(item.id)}>Cumplido</button>}
                 {item.kind === "followup" && <ContactActions item={item} busy={busy} onContact={onContact} onDefer={onDefer} />}
               </li>
@@ -290,6 +302,11 @@ export default function Agenda() {
     const out = await run(() => api.reminders.update(id, { kind: "custom" }), "Repetición desactivada.");
     if (out) load();
   };
+  const rescheduleReminder = async (id, due) => {
+    const updated = await run(() => api.reminders.update(id, { due }), `Fecha cambiada al ${dateLabel(due)}.`);
+    if (updated) load();
+    return !!updated;
+  };
   const saveReminder = async (data) => {
     const out = await run(() => api.reminders.addGeneral(data), "Recordatorio guardado.");
     if (out) load();
@@ -363,7 +380,8 @@ export default function Agenda() {
       {agendaFailure}
       {capturing && <ReminderCapture today={report.as_of} busy={busy} onSave={saveReminder} onCancel={() => setCapturing(false)} />}
       <DailyAgenda items={report.daily} milestones={milestones} today={report.as_of} busy={busy} onContact={talkedToday} onDefer={deferContact}
-        onReminder={completeReminder} onStopRepeat={stopRepeat} onCommitment={finishCommitment} onMilestone={updateMilestone} onSaveReminder={saveReminder} />
+        onReminder={completeReminder} onStopRepeat={stopRepeat} onReschedule={rescheduleReminder}
+        onCommitment={finishCommitment} onMilestone={updateMilestone} onSaveReminder={saveReminder} />
       {otherMilestones.length > 0 && <MilestoneArchive items={otherMilestones} today={report.as_of} busy={busy}
         onUpdate={updateMilestone} onSaveReminder={saveReminder} />}
       {report.deferred_followups.length > 0 && <Section className="mb-4" title="Seguimientos aplazados">
@@ -409,8 +427,8 @@ export default function Agenda() {
           {report.reminders.length ? (
             <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
               {report.reminders.map((r) => (
-                <li key={r.id} className="flex items-start justify-between gap-2 py-2 text-[13px]">
-                  <div>
+                <li key={r.id} className="flex flex-wrap items-start justify-between gap-2 py-2 text-[13px]">
+                  <div className="min-w-0 wrap-anywhere">
                     <FamilyLinks as="div" className="wrap-anywhere" text={r.text} />
                     {r.origin && <OriginLink source={r.origin} />}
                     <div className="help">
@@ -419,7 +437,7 @@ export default function Agenda() {
                       {r.person_name && <> · <a href={`#/personas/${r.person_id}`} style={{ color: "var(--accent)" }}>{r.person_name}</a></>}
                     </div>
                   </div>
-                  <ReminderActions item={r} kind={r.kind} busy={busy} onComplete={completeReminder} onStopRepeat={stopRepeat} />
+                  <ReminderActions item={r} kind={r.kind} busy={busy} onComplete={completeReminder} onStopRepeat={stopRepeat} onReschedule={rescheduleReminder} />
                 </li>
               ))}
             </ul>

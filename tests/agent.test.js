@@ -8,7 +8,7 @@ import { TOOLS } from "../server/agent-tools.js";
 const EXPECTED = [
   "export_people_vcard",
   "find_people", "get_person", "prepare_person_chat", "upsert_person", "add_alias", "add_fact", "log_interaction",
-  "add_reminder", "complete_reminder", "upcoming", "agenda_put_milestone", "family_delivery_get", "agenda_change_milestone", "agenda_remind_about_milestone", "list_people",
+  "add_reminder", "complete_reminder", "reminder_reschedule", "upcoming", "agenda_put_milestone", "family_delivery_get", "agenda_change_milestone", "agenda_remind_about_milestone", "list_people",
   "commitments_list", "commitment_add", "commitment_update", "commitment_done", "commitment_drop", "commitments_review",
   "commitments_ingest_minutes", "commitments_import_talos", "commitments_extract_text", "commitments_from_messages", "commitments_digest",
   "people_from_minutes", "contacts_sync_mail", "gift_idea_add", "gift_ideas", "gift_watch",
