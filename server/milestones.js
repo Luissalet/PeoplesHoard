@@ -113,16 +113,23 @@ export function putMilestone(request) {
   const serialized = JSON.stringify(request);
   return transaction(() => {
     const saved = db().prepare("SELECT request, response FROM agenda_deliveries WHERE request_id = ?").get(request_id);
-    if (saved) return saved.request === serialized ? JSON.parse(saved.response)
-      : { status: "failed", request_id, code: "request_mismatch", retryable: false };
+    if (saved && saved.request !== serialized) return { status: "failed", request_id, code: "request_mismatch", retryable: false };
+    if (saved) {
+      const receipt = JSON.parse(saved.response);
+      if (getMilestone(receipt.result?.uri?.split("/").at(-1))) return receipt;
+      // The appointment was deleted here and the origin sends it again: the receipt names one that is gone.
+      db().prepare("DELETE FROM agenda_deliveries WHERE request_id = ?").run(request_id);
+    }
 
     const previous = db().prepare(`${select} WHERE m.origin_uri = ? AND m.milestone_key = ?`).get(origin.uri, item.key);
     const changes = { text: item.caption, due: localDate(item.start), done: item.state !== "planned" };
     const personId = personNamed(item.person);
     const reminder = previous ? updateReminder(previous.reminder_id, changes, { fromOrigin: true })
       : createReminder({ ...changes, person_id: personId });
-    if (previous && personId && !previous.person_id) {
-      db().prepare("UPDATE reminders SET person_id = ? WHERE id = ? AND person_id IS NULL").run(personId, reminder.id);
+    if (previous) {
+      // The origin corrected who it is with: the appointment changes contact. Otherwise a contact chosen here stays.
+      const sameName = (JSON.parse(previous.record).person || "").trim().toLowerCase() === (item.person || "").trim().toLowerCase();
+      db().prepare(`UPDATE reminders SET person_id = ? WHERE id = ?${sameName ? " AND person_id IS NULL" : ""}`).run(personId, reminder.id);
     }
     if (!previous && changes.done) updateReminder(reminder.id, { done: true });
     const revision = (previous?.revision || 0) + 1;

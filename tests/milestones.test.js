@@ -208,3 +208,25 @@ test("a commitment milestone is tied to the one contact it names and keeps one r
   const { body: unknown } = await server.agent("agenda_put_milestone", { ...nobody, payload: { ...nobody.payload, person: "Nadie Conocido" } });
   assert.equal((await server.call("GET", `/api/reminders/${unknown.result.uri.split("/").at(-1)}`)).body.person_id, null);
 });
+
+test("a corrected owner moves the appointment to that contact and a deleted one is put back", async (t) => {
+  const server = await bootServer();
+  t.after(() => server.stop());
+  const ids = {};
+  for (const name of ["Ana Prueba", "Bruno Prueba"]) ids[name] = (await server.call("POST", "/api/people", { name })).body.id;
+  const day = addDays(today(), 3);
+  const base = request("owner", day);
+  const put = async (person, id) => (await server.agent("agenda_put_milestone", {
+    ...base, request_id: id, payload: { ...base.payload, person, direction: "owed_to_me", quote: "Yo lo llevo" } })).body;
+  const first = await put("Ana Prueba", "owner-1");
+  const id = first.result.uri.split("/").at(-1);
+  const personOf = async () => (await server.call("GET", `/api/reminders/${id}`)).body.person_id;
+  assert.equal(await personOf(), ids["Ana Prueba"]);
+  assert.equal((await put("Bruno Prueba", "owner-2")).result.uri, first.result.uri);
+  assert.equal(await personOf(), ids["Bruno Prueba"]);
+  await server.call("DELETE", `/api/reminders/${id}`);
+  const back = await put("Bruno Prueba", "owner-2");
+  assert.equal(back.status, "done");
+  assert.notEqual(back.result.uri, first.result.uri);
+  assert.equal((await server.call("GET", "/api/upcoming")).body.milestones.length, 1);
+});

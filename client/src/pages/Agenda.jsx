@@ -55,6 +55,8 @@ function MilestoneRow({ item, today, busy, onUpdate, onSaveReminder }) {
     <div className="help"><time dateTime={item.start}>{milestoneDate.format(new Date(item.start))}</time>
       {item.end && <> – <time dateTime={item.end}>{milestoneDate.format(new Date(item.end))}</time></>} · {milestoneStates[item.state]}
     </div>
+    {item.quote && <blockquote className="help m-0">«{item.quote}»</blockquote>}
+    {item.person && <div className="help">{item.direction === "owed_to_me" ? "Se encarga" : "Para"} {item.person}</div>}
     <OriginLink source={source} label={delivered ? "Confirmado en origen" : "Origen"} />
     <div className="flex flex-wrap gap-2 pt-1">
       {item.state === "planned" ? <>
