@@ -187,8 +187,8 @@ test("the flag is validated, defaults to local and is reported by /api/health an
   assert.equal(getSetting("knowledge.backend"), "local");
   let r = await s.call("POST", "/api/settings", { knowledge: { backend: "mopple" } });
   assert.equal(r.status, 200);
-  assert.deepEqual([r.body.knowledge.backend, r.body.knowledge.effective], ["mopple", "shadow"]);
-  assert.match(r.body.knowledge.note, /behaves as shadow/);
+  assert.deepEqual([r.body.knowledge.backend, r.body.knowledge.effective], ["mopple", "mopple"]);
+  assert.equal(r.body.knowledge.reads, 0);
   r = await s.call("POST", "/api/settings", { knowledge: { backend: "shadow" } });
   assert.equal(r.body.knowledge.effective, "shadow");
   assert.equal((await s.call("GET", "/api/health")).body.knowledge.backend, "shadow");
@@ -196,7 +196,23 @@ test("the flag is validated, defaults to local and is reported by /api/health an
   assert.equal(shadow.summary().effective, "local");
 });
 
-test("mopple behaves as shadow: the same answer, one comparison", async () => {
+test("mopple hydrates live candidates through the API and agent, keeps exact names first and falls back", async () => {
+  setSetting("knowledge.backend", "mopple");
+  shadow.configureForTests({ recall: async () => ({ ok: true, result: { hits: [
+    hit(uriOf("gone")), hit("hoard://other/person/1"), { ...hit(uriOf(ids.c)), name: "stale" }, hit(uriOf(ids.c))
+  ] } }) });
+  const result = candidatesOf(await find("lighthouse"));
+  assert.deepEqual(result.map((p) => p.id), [ids.c]);
+  assert.equal(result[0].name, PEOPLE[2][1]);
+  assert.equal(candidatesOf(await find(PEOPLE[0][1], 1))[0].id, ids.a);
+  assert.deepEqual((await s.call("GET", "/api/people?q=lighthouse")).body.map((p) => p.id), [ids.c]);
+  assert.equal(shadow.summary().reads, 3);
+  shadow.configureForTests({ recall: async () => { throw new Error("offline"); } });
+  assert.equal(candidatesOf(await find("zebraquark")).length, 3);
+  assert.equal(shadow.summary().fallbacks, 1);
+});
+
+test("mopple uses local results on empty central answers", async () => {
   const before = await find("zebraquark");
   setSetting("knowledge.backend", "mopple");
   assert.deepEqual(await find("zebraquark"), before);

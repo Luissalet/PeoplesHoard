@@ -200,7 +200,7 @@ export function getPersonFull(id, { interactionsLimit = null } = {}) {
 
 // ---------- Listing / filtering ----------
 
-export function listPeople({ q = "", circle = "", archived = "false" } = {}) {
+export function listPeople({ q = "", circle = "", archived = "false", centralIds = [] } = {}) {
   let rows = rawPeople({ includeArchived: true });
   if (archived === "false") rows = rows.filter((p) => !p.archived);
   else if (archived === "true") rows = rows.filter((p) => p.archived);
@@ -212,7 +212,7 @@ export function listPeople({ q = "", circle = "", archived = "false" } = {}) {
   }
 
   if (q && q.trim()) {
-    const ranked = findPeople(q, { limit: 500, includeArchived: true });
+    const ranked = findPeople(q, { limit: 500, includeArchived: true, centralIds });
     const order = new Map(ranked.map((m, i) => [m.id, i]));
     rows = rows.filter((p) => order.has(p.id)).sort((a, b) => order.get(a.id) - order.get(b.id));
   }
@@ -225,7 +225,7 @@ export function listPeople({ q = "", circle = "", archived = "false" } = {}) {
  * mid-word partials FTS5's prefix matching cannot) with an FTS5 pass over
  * summary/notes/facts for broader recall.
  */
-export function findPeople(query, { limit = 10, includeArchived = false } = {}) {
+export function findPeople(query, { limit = 10, includeArchived = false, centralIds = [] } = {}) {
   const q = String(query || "").trim();
   if (!q) return [];
   const needle = fold(q);
@@ -267,6 +267,11 @@ export function findPeople(query, { limit = 10, includeArchived = false } = {}) 
   } catch {
     // Malformed FTS query (stray punctuation etc.) — the fold-based pass above still applies.
   }
+
+  // Exact names, nicknames and aliases take precedence over a semantic match.
+  centralIds.forEach((id, rank) => {
+    if (byId.has(id)) bump(id, 0.89 - rank / 1000);
+  });
 
   return [...scored.entries()]
     .sort((a, b) => b[1] - a[1])

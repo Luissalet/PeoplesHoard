@@ -83,9 +83,11 @@ export function installRoutes(app, { version, dataDirConfigured }) {
   // a .vcf from a phone or another address book: { text, apply } (apply false = only say what would happen)
   app.post("/api/people/import-vcard", (req, res) => res.json(importPeopleVcard(req.body || {})));
   app.get("/api/people/:id/vcard", (req, res) => sendVcard(res, { person_ids: [req.params.id] }));
-  app.get("/api/people", (req, res) => {
-    res.json(people.listPeople({ q: req.query.q || "", circle: req.query.circle || "", archived: req.query.archived || "false" }));
-  });
+  app.get("/api/people", asyncRoute(async (req, res) => {
+    const q = req.query.q || "";
+    const centralIds = await knowledge.centralPeople(q);
+    res.json(people.listPeople({ q, circle: req.query.circle || "", archived: req.query.archived || "false", centralIds }));
+  }));
   // before /api/people/:id, which would take "duplicates" for an id
   app.get("/api/people/duplicates", (req, res) => {
     const minScore = Number(req.query.min_score);

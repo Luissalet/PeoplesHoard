@@ -1,8 +1,7 @@
 // Shadow comparison of find_people against Mopple's Hoard (the family's central memory).
 //
 // `knowledge.backend` is `local` (default: nothing here runs: one setting read per search, no timer, no network, no file), `shadow` (the local
-// answer is returned unchanged and the same question is asked to Mopple in a background worker, only to compare) or `mopple` (not built yet:
-// it behaves as `shadow`). The comparison log holds ids, counts and timings only, never names, notes, facts or other text of a person.
+// answer is returned unchanged and the same question is asked to Mopple in a background worker, only to compare) or `mopple` (hydrate central matches from the active address book). The comparison log holds ids, counts and timings only, never names, notes, facts or other text of a person.
 import fs from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -37,8 +36,7 @@ export function personIdOf(uri) {
 /** The URI Mopple's importer gives a local person id (Python's quote(str(id), safe="")). */
 export const personUri = (id) => PERSON_PREFIX + encodeURIComponent(String(id)).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
 
-/** What actually answers and is compared: `mopple` is not built, so it shadows. */
-export const effective = (backend) => (backend === "mopple" ? "shadow" : BACKENDS.includes(backend) ? backend : "local");
+export const effective = (backend) => (BACKENDS.includes(backend) ? backend : "local");
 
 /** First 12 hex chars of the SHA-256 of the stripped, lower-cased query (UTF-8) and its length in characters. The text itself is never stored. */
 export function queryFingerprint(query) {
@@ -202,6 +200,25 @@ function shadowFor(dir) {
   return current;
 }
 
+/** Resolve only central person references. The caller reads live records and applies local filters. */
+export async function centralPeople(query) {
+  if (!String(query || "").trim() || getBackend() !== "mopple") return [];
+  const worker = shadowFor(dataDir());
+  const stats = worker.stats;
+  let ids = [];
+  try {
+    const response = await withTimeout(worker.recall(query, FETCH_MAX, worker.timeoutMs), worker.timeoutMs);
+    const hits = response?.ok && response.result?.ok !== false ? hitsOf(response) : null;
+    stats.reachable = !!hits;
+    ids = [...new Set((hits || []).map((hit) => personIdOf(hit.uri)).filter(Boolean))];
+  } catch {
+    stats.reachable = false;
+  }
+  const key = ids.length ? "reads" : "fallbacks";
+  stats[key] = (stats[key] || 0) + 1;
+  return ids;
+}
+
 /** Called by find_people once the local answer exists. A no-op in `local`; in `shadow` it only queues. Never throws. */
 export function observeSearch({ query, ids, limit, localMs, filtered = false }) {
   try {
@@ -216,7 +233,8 @@ export function summary() {
   try { backend = getBackend(); } catch { /* no database yet: report local */ }
   const base = current && current.dir === dataDir() ? current.summary(backend)
     : { backend, effective: effective(backend), comparisons: 0, mean_overlap: null, errors: 0, last_error: "", mopple_reachable: null, dropped: 0 };
-  return backend === "mopple" ? { ...base, note: "mopple answers are not built yet: behaves as shadow (local answers)" } : base;
+  const stats = current?.dir === dataDir() ? current.stats : {};
+  return backend === "mopple" ? { ...base, reads: stats.reads || 0, fallbacks: stats.fallbacks || 0 } : base;
 }
 
 /** Tests: replace the Mopple call (and the limits) of the next shadow, or forget the current one. */
