@@ -6,6 +6,7 @@ import { bootServer } from "./helpers.js";
 import { TOOLS } from "../server/agent-tools.js";
 
 const EXPECTED = [
+  "people_link_health",
   "export_people_vcard",
   "find_people", "get_person", "prepare_person_chat", "upsert_person", "add_alias", "add_fact", "log_interaction",
   "add_reminder", "complete_reminder", "reminder_reschedule", "upcoming", "agenda_put_milestone", "family_delivery_get", "agenda_change_milestone", "agenda_remind_about_milestone", "list_people",

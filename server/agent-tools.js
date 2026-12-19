@@ -62,7 +62,12 @@ const RO = { readOnlyHint: true, idempotentHint: true };
 
 const personRef = z.string().trim().min(1).max(200).describe("Person id, exact name or a close match");
 
+export const LINK_HEALTH = "people_link_health";
+
 export const TOOLS = [
+  tool(LINK_HEALTH,
+    "Check the HTTP tool connection. Comprobar la conexión HTTP de herramientas.\nSinónimos: sonda HTTP, salud del enlace",
+    z.strictObject({}), RO, () => ({ ok: true, app: "people", status: "ready" })),
   tool("export_people_vcard",
     "Export selected stored contacts as vCard 4.0 text (.vcf).\nDoes not modify records or send anything externally. Pass explicit person_ids from find_people/get_person. Includes name, nickname, phone and email aliases, birthday (also without year), location and circles. No inferred names, phone types or dates; no journal notes or interaction history. Returns UTF-8 content, count and filename.\nSinónimos: exportar contactos, descargar vcf, vCard, llevar contactos a una agenda",
     vcardSelection, RO, exportPeopleVcard),

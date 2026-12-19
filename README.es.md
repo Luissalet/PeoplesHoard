@@ -155,3 +155,5 @@ npm run build    # vite build -> dist/
 Las pruebas usan carpetas de datos temporales y nunca tocan `data/`.
 
 Licencia: MIT (véase `LICENSE`).
+
+La sonda de solo lectura `people_link_health` admite una llamada HTTP autenticada sin argumentos y devuelve el ID y el estado de la app sin consultar contactos ni correo.

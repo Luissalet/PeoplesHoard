@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { init as initDb } from "./db.js";
 import { installRoutes } from "./routes.js";
 import { z } from "zod";
-import { TOOLS, AGENT_INSTRUCTIONS } from "./agent-tools.js";
+import { TOOLS, AGENT_INSTRUCTIONS, LINK_HEALTH } from "./agent-tools.js";
 import * as family from "./hoard-link.js";
 import { createGuard, makeAgentRoutes, installSpa, installErrorHandlers } from "./hoard-commons/express.js";
 import { readOrCreateToken, resolveDataDir as commonDataDir } from "./hoard-commons/server.js";
@@ -39,7 +39,9 @@ export function createApp({ dataDir, dataDirConfigured = false, serveStatic = tr
   app.use(express.json({ limit: "10mb" }));
   installRoutes(app, { version, dataDirConfigured });
   makeAgentRoutes({ app: "people", tools: TOOLS, z, token, instructions: AGENT_INSTRUCTIONS,
-    uncappedTools: ["export_interactions"], recordCall: family.recordCall }).install(app);
+    uncappedTools: ["export_interactions"], recordCall(name, ...details) {
+      if (name !== LINK_HEALTH) family.recordCall(name, ...details);
+    } }).install(app);
   // The family agenda (birthdays, follow-ups, commitments with a day): the hub asks with this app's own token.
   family.installAgenda(app, (from, to, sphere) => agendaItems(from, to, sphere));
   // «Related across the family» on the person card: the question is built here from the stored full name.

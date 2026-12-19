@@ -155,3 +155,5 @@ npm run build    # vite build -> dist/
 Tests use temporary data directories and never touch `data/`.
 
 License: MIT (see `LICENSE`).
+
+The read-only `people_link_health` tool returns the app ID and its HTTP status with an authenticated, argument-free call without consulting contacts or mail.
