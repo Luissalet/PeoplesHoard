@@ -76,9 +76,11 @@ La lista de personas queda siempre junto a la ficha abierta. La ficha pone prime
 Requiere Node.js 22.13 o posterior con `node:sqlite` y FTS5 integrados. La instalación habitual funciona sin Docker.
 
 ```sh
+git clone https://github.com/Luissalet/PeoplesHoard.git
+cd PeoplesHoard
 npm install
 npm run build
-npm start          # http://127.0.0.1:5182
+npm start   # http://127.0.0.1:5182
 ```
 
 `npm run open` arranca el servidor y abre el navegador en Windows. `npm run dev` ejecuta la API y Vite a la vez. El servidor escucha en `127.0.0.1`. Con `npm start` busca un puerto libre hasta 100 puertos por encima del preferido, salvo con `PORT_STRICT=1`. Para elegir el puerto de API con `npm run open` o `npm run dev`, usa `PORT` sin definir `PEOPLE_PORT` para que el lanzador pueda pasar a la API el puerto seleccionado.

@@ -76,9 +76,11 @@ The list of people stays beside the open card. The card puts what is pending bet
 Requires Node.js 22.13 or later with built-in `node:sqlite` and FTS5. The standard setup runs without Docker.
 
 ```sh
+git clone https://github.com/Luissalet/PeoplesHoard.git
+cd PeoplesHoard
 npm install
 npm run build
-npm start          # http://127.0.0.1:5182
+npm start   # http://127.0.0.1:5182
 ```
 
 `npm run open` starts the server and opens the browser on Windows. `npm run dev` runs the API and Vite together. The server binds to `127.0.0.1`. With `npm start`, it looks for a free port within 100 ports of the preferred one unless `PORT_STRICT=1`. For a custom API port with `npm run open` or `npm run dev`, use `PORT` with `PEOPLE_PORT` unset so the launcher can pass the selected port to the API.
