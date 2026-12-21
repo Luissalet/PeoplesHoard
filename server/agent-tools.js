@@ -25,6 +25,7 @@ import * as contexts from "./contexts.js";
 import { centralPeople, observeSearch } from "./mopple-shadow.js";
 import { receiveContact, receiveAgenda, contactInput, agendaInput } from "./receive.js";
 import { setPhotoFromFile, clearPhoto } from "./photos.js";
+import * as shared from "./shared-things.js";
 
 export const AGENT_INSTRUCTIONS = `People's Hoard is the user's private address book: who people are, what to remember about them, and when they last spoke.
 Resolve ambiguous names by asking the user which person they mean — never guess when find_people or get_person returns several candidates; two people can share a first name.
@@ -302,10 +303,11 @@ export const TOOLS = [
 
   tool(
     "commitment_done",
-    "Mark a commitment as fulfilled (cumplido, hecho, ya se lo di).\nMark one commitment done by id and stamp when. Idempotent. Returns the commitment.\nSinónimos: ya se lo envié, ya cumplí, me lo ha dado, ya me pagó, está hecho, cumplido",
-    z.object({ id: z.string().min(1) }),
+    "Mark a commitment as fulfilled (cumplido, hecho, ya se lo di).\nMark one commitment done by id and stamp when. uri (a hoard:// address) notes the thing it was fulfilled with and keeps it beside the person. Idempotent. Returns the commitment.\nSinónimos: ya se lo envié, ya cumplí, me lo ha dado, ya me pagó, está hecho, cumplido",
+    z.object({ id: z.string().min(1), uri: z.string().max(2048).optional(), title: z.string().max(300).optional() }),
     { idempotentHint: true },
-    ({ id }) => {
+    async ({ id, uri, title }) => {
+      if (uri) return (await shared.settleWith(id, { uri, title })) || fail("Ese compromiso no existe.", { status: 404 });
       const commitment = commitments.completeCommitment(id);
       if (!commitment) fail("Ese compromiso no existe.", { status: 404 });
       return { commitment };
@@ -635,6 +637,20 @@ TOOLS.push(
   tool("agenda_receive",
     "Put a task or a deadline from another app in the agenda (apuntar un plazo).\nTakes the task as data (title, due or date, person) or an iCalendar text with one or more events. With a day it becomes a reminder; with a person and a direction (i_owe, owed_to_me), a commitment; without a day, something pending in «Sin asignar». The same uri is not saved twice: a new day moves it.\nSinónimos: pasa este plazo a la agenda, recuérdame esta tarea, importar ics, apunta la fecha",
     agendaInput, { idempotentHint: true }, receiveAgenda),
+  tool("person_things",
+    "What the user and a person have between them: things of any app (lo que tenéis en común).\naction list (default) returns the things kept beside the person and those the hub finds with their full name or e-mail: documents, photos, trips, meetings, expenses. keep files one by its hoard:// address with an optional note; remove takes one off by its id. The thing itself stays in its app.\nSinónimos: qué tengo con, papeles de, guarda esto junto a, cosas de, documentos con",
+    z.object({ action: z.enum(["list", "keep", "remove"]).default("list"), person: personRef.optional(), uri: z.string().max(2048).optional(), title: z.string().max(300).optional(),
+      note: z.string().max(500).optional(), id: z.string().optional().describe("remove: the id of the kept thing") }),
+    { idempotentHint: true, timeoutMs: 30000 },
+    ({ action, person, id, ...input }) => {
+      if (action === "remove") return { removed: shared.forgetThing(id || "") };
+      if (!person) fail("Falta la persona.");
+      const { id: personId } = resolveOrFail(person);
+      return action === "keep" ? shared.keepThing(personId, input) : shared.thingsWith(personId);
+    }),
+  tool("commitment_deliver",
+    "Fulfil a promise by mail with the thing attached, or ask for what is owed (entregar un compromiso).\nFor i_owe: takes a thing of any app by its hoard:// address, exports it (or converts it to format through the hub), and writes the mail to the person with it attached. For owed_to_me: writes the mail that asks how it is going. mode draft (default) leaves it in the account's drafts; send only when the user has said to send it. done true also closes the commitment. status: draft, sent, or no_address, hub_down, app_down… with the message so it can be sent another way.\nSinónimos: mándale lo que le prometí, entrega el compromiso, envíale el documento, pregúntale cómo va, reclama lo que me debe",
+    shared.deliverInput, { openWorldHint: true, timeoutMs: 4 * 60 * 1000 }, (args) => shared.deliverCommitment(args)),
   tool("person_photo_set",
     "Put a photo on a person's page, or take it off (foto de la persona).\npath is a local JPEG, PNG or WebP file (other formats too when ffmpeg is installed); a smaller copy is kept and the previous photo goes. remove true takes the photo off.\nSinónimos: foto de, ponle cara a, cambia la foto, retrato, avatar",
     z.object({ person: personRef, path: z.string().max(2000).optional(), remove: z.boolean().default(false) }),

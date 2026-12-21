@@ -385,6 +385,7 @@ export function mergePeople(keepId, dropId) {
       .run(JSON.stringify(circles), pick("nickname"), pick("birthday"), pick("location"), pick("how_met"), pick("summary"),
         notes.slice(0, 20000), pick("contact_every_days"), now(), keepId);
     movePhoto(dropId, keepId);
+    db().prepare("UPDATE OR IGNORE person_things SET person_id = ? WHERE person_id = ?").run(keepId, dropId);
     db().prepare("DELETE FROM people WHERE id = ?").run(dropId);
     db().prepare("DELETE FROM people_fts WHERE person_id = ?").run(dropId);
     recomputeLastContact(keepId);

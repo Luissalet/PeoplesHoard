@@ -28,6 +28,7 @@ import { whatsappLastContact, setWhatsappLastContact } from "./whatsapp.js";
 import * as contexts from "./contexts.js";
 import * as knowledge from "./mopple-shadow.js";
 import * as photos from "./photos.js";
+import * as shared from "./shared-things.js";
 
 // Express 4 does not catch a rejected promise: hand it to the error handler.
 const asyncRoute = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
@@ -109,6 +110,27 @@ export function installRoutes(app, { version, dataDirConfigured }) {
     return out ? res.json(out) : notFound(res);
   }));
   app.post("/api/people", (req, res) => res.status(201).json(people.createPerson(req.body || {})));
+  // ---------- What you have between you: things of other apps beside a person, and commitments fulfilled with them ----------
+  app.get("/api/people/:id/things", asyncRoute(async (req, res) => {
+    const out = await shared.thingsWith(req.params.id);
+    if (!out) return notFound(res);
+    return res.json(out);
+  }));
+  app.post("/api/people/:id/things", asyncRoute(async (req, res) => res.status(201).json(await shared.keepThing(req.params.id, req.body || {}))));
+  app.patch("/api/person-things/:id", (req, res) => {
+    const out = shared.noteThing(req.params.id, String((req.body || {}).note ?? ""));
+    if (!out) return notFound(res);
+    return res.json(out);
+  });
+  app.delete("/api/person-things/:id", (req, res) => res.json({ ok: shared.forgetThing(req.params.id) }));
+  app.get("/api/things/search", asyncRoute(async (req, res) => res.json(await shared.searchThings(String(req.query.q || "").slice(0, 200)))));
+  app.get("/api/commitments/:id/deliveries", (req, res) => res.json({ deliveries: shared.deliveriesOf(req.params.id) }));
+  app.post("/api/commitments/:id/deliver", asyncRoute(async (req, res) => res.json(await shared.deliverCommitment({ ...(req.body || {}), id: req.params.id }))));
+  app.post("/api/commitments/:id/settle", asyncRoute(async (req, res) => {
+    const out = await shared.settleWith(req.params.id, req.body || {});
+    if (!out) return notFound(res);
+    return res.json(out);
+  }));
   app.get("/api/people/:id/photo", (req, res) => {
     const photo = photos.photoFile(req.params.id);
     if (!photo) return res.status(404).json({ error: "Sin foto.", code: "not_found" });

@@ -264,6 +264,32 @@ export const MIGRATIONS = [
   `ALTER TABLE reminders ADD COLUMN origin TEXT;`,
   // a person's photo: the file name under <data>/photos (photos.js)
   `ALTER TABLE people ADD COLUMN photo TEXT NOT NULL DEFAULT '';`,
+  // things of other apps kept beside a person, and how each commitment was fulfilled (shared-things.js)
+  `
+  CREATE TABLE person_things (
+    id TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    uri TEXT NOT NULL,
+    title TEXT NOT NULL,
+    type TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    added_at TEXT NOT NULL,
+    UNIQUE(person_id, uri)
+  );
+  CREATE TABLE commitment_deliveries (
+    id TEXT PRIMARY KEY,
+    commitment_id TEXT NOT NULL REFERENCES commitments(id) ON DELETE CASCADE,
+    uri TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL DEFAULT '',
+    type TEXT NOT NULL DEFAULT '',
+    file TEXT NOT NULL DEFAULT '',
+    to_address TEXT NOT NULL DEFAULT '',
+    subject TEXT NOT NULL DEFAULT '',
+    state TEXT NOT NULL CHECK (state IN ('draft', 'sent', 'handed')),
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX commitment_deliveries_of ON commitment_deliveries(commitment_id, created_at);
+  `,
 ];
 
 let database = null;
