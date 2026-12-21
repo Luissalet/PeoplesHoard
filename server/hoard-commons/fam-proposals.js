@@ -534,6 +534,19 @@ export class Proposals {
     return this.view(pid);
   }
 
+  /** Propose what turns the thing as it is now into `document` (the same thing read at another moment, for example in a
+   *  backup): one change per difference, ready to decide. Nothing to change opens none. */
+  toward(uri, document, request, { title = "", agent = "" } = {}) {
+    return this.run(function* work() {
+      const { kind, id } = this.kindOf(uri); const at = this.uri(kind.name, id); const doc = plain(document);
+      const now = yield* this.document(at); const steps = now === MISSING ? [] : diff(now, doc);
+      if (now !== MISSING && !steps.length) return { ok: true, empty: true, proposal: null };
+      const pid = (yield* this.opening(at, request, { title, agent, bind: false })).id;
+      this.db.tx(() => this.fold(pid, { steps: new Map([[at, steps]]), base: new Map([[at, now]]), after: new Map([[at, doc]]) }, ""));
+      return this.show(pid);
+    }.bind(this));
+  }
+
   /** Add changes written by hand: `{ path, after | op: "delete", quote?, reason, depends_on?, ref? }`. All of them or none. */
   add(pid, changes) {
     return this.run(function* work() {
@@ -750,7 +763,7 @@ export class Proposals {
   // ---- deciding
 
   pick(changes, wanted, statuses) {
-    if (wanted === "all") return changes.filter((c) => c.status === PENDING);
+    if (wanted === "all") return changes.filter((c) => (statuses.includes(PENDING) ? c.status === PENDING : statuses.includes(c.status)));
     const out = new Set();
     for (const one of gone(wanted) || wanted === "" ? [] : [].concat(wanted)) {
       const found = changes.find((c) => c.id === String(one) || String(c.n) === String(one));
@@ -925,16 +938,24 @@ export class Proposals {
       const lean = (c) => { for (const o of rows) if (o.depends_on.includes(c.id) && o.status === KEPT && !chosen.includes(o) && !more.includes(o)) { more.push(o); lean(o); } };
       chosen.filter((c) => c.status === KEPT).forEach(lean);
       const result = { ok: true, undone: [], also_undone: [], conflicts: [] };
-      for (const change of ordered([...chosen, ...more]).reverse()) {
-        if (change.status === KEPT) {
-          try { yield* this.takeBack(change, rows); } catch (error) {
-            result.conflicts.push({ id: change.id, code: error?.code ?? "failed", error: String(error?.message ?? error).slice(0, 300) });
-            continue;
+      const firm = []; let left = ordered([...chosen, ...more]).reverse();
+      for (let size = Infinity; left.length && left.length < size;) {  // one that does not fit may fit once the others are back
+        size = left.length; result.conflicts = [];
+        const again = [];
+        for (const change of left) {
+          if (change.status === KEPT) {
+            try { yield* this.takeBack(change, rows); } catch (error) {
+              const said = { id: change.id, code: error?.code ?? "failed", error: String(error?.message ?? error).slice(0, 300) };
+              if (change.op === "call") firm.push(said); else { result.conflicts.push(said); again.push(change); }
+              continue;
+            }
           }
+          this.save(change, { status: PENDING, stale_reason: null, current: null, applied: undefined, decided_ts: null, decided_by: null });
+          result[more.includes(change) ? "also_undone" : "undone"].push(change.id);
         }
-        this.save(change, { status: PENDING, stale_reason: null, current: null, applied: undefined, decided_ts: null, decided_by: null });
-        result[more.includes(change) ? "also_undone" : "undone"].push(change.id);
+        left = again;
       }
+      result.conflicts.unshift(...firm);
       if (last && !result.conflicts.length) this.db.run("UPDATE decisions SET undone = 1 WHERE id = ?", last.id);
       yield* this.refresh(pid);
       if (result.conflicts.length && !result.undone.length) {
@@ -1188,8 +1209,8 @@ export class Proposals {
   // ---- the common tools
 
   /** The thing as its changes address it. Without `path`, its tables (lists whose rows have an id), a few places and, if it is
-   * short, the document; with the `path` of a table, a page of its rows; with any other, the value there. */
-  async read(uri, path = "", { offset = 0, limit = 200 } = {}) {
+   * short or with `whole`, the document; with the `path` of a table, a page of its rows; with any other, the value there. */
+  async read(uri, path = "", { offset = 0, limit = 200, whole = false } = {}) {
     const { kind, id } = this.kindOf(uri);
     let doc = MISSING;
     try { const found = await kind.load(id); if (!gone(found)) doc = plain(found); } catch (error) {
@@ -1201,8 +1222,8 @@ export class Proposals {
       revision: crypto.createHash("sha256").update(canon(doc)).digest("hex").slice(0, 12) };
     const parts = splitPath(path);
     if (!parts.length) {
-      const whole = !Array.isArray(doc) && JSON.stringify(doc).length <= DOCUMENT_CHARS;
-      return { ...out, tables: tablesIn(doc), places: places(doc).split(", ").filter(Boolean), ...(whole ? { document: doc } : {}) };
+      const shown = whole || (!Array.isArray(doc) && JSON.stringify(doc).length <= DOCUMENT_CHARS);
+      return { ...out, tables: tablesIn(doc), places: places(doc).split(", ").filter(Boolean), ...(shown ? { document: doc } : {}) };
     }
     const value = walk(doc, parts);
     if (value === MISSING) throw fail("not_found", "That place does not exist.", { hint: `Places: ${places(doc)}` });
@@ -1306,7 +1327,8 @@ export function installProposals(app, proposals, { path: base = PATH, script = t
     res.set({ "Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" });
     return res.type(MIME.test(mime) ? mime : "application/octet-stream").send(fs.readFileSync(file));
   });
-  app.get(`${base}/document`, answer((req) => proposals.read(one(req.query.uri), one(req.query.path), { offset: one(req.query.offset), limit: one(req.query.limit) })));
+  app.get(`${base}/document`, answer((req) => proposals.read(one(req.query.uri), one(req.query.path), { offset: one(req.query.offset), limit: one(req.query.limit), whole: one(req.query.whole) === "1" })));
+  app.post(`${base}/document`, answer((_req, b) => proposals.toward(b.uri, b.document, b.request, { title: b.title ?? "", agent: b.agent ?? "" })));
   app.get(`${base}/:pid`, answer((req) => proposals.get(req.params.pid)));
   const act = (verb, work) => app.post(`${base}/:pid/${verb}`, answer((req, b) => work(req.params.pid, b)));
   act("changes", (pid, b) => proposals.add(pid, b.changes));
