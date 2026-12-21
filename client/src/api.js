@@ -32,6 +32,10 @@ export const api = {
     merge: (keep_id, drop_id) => request("POST", "/api/people/merge", { keep_id, drop_id }),
     prepare: (id) => request("POST", `/api/people/${id}/prepare`, {}),
     importVcard: (text, apply) => request("POST", "/api/people/import-vcard", { text, apply }),
+    things: (id) => request("GET", `/api/people/${id}/things`),
+    keepThing: (id, data) => request("POST", `/api/people/${id}/things`, data),
+    setPhoto: (id, data) => request("PUT", `/api/people/${id}/photo`, { data }),
+    clearPhoto: (id) => request("DELETE", `/api/people/${id}/photo`),
     downloadVcard: async (person_ids) => {
       const response = await fetch("/api/people/vcard", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ person_ids }) });
       if (!response.ok) { const error = await response.json(); throw new Error(error.error || "No se pudieron exportar los contactos."); }
@@ -90,6 +94,8 @@ export const api = {
     add: (data) => request("POST", "/api/commitments", data),
     update: (id, data) => request("PATCH", `/api/commitments/${id}`, data),
     remove: (id) => request("DELETE", `/api/commitments/${id}`),
+    deliver: (id, body) => request("POST", `/api/commitments/${id}/deliver`, body),
+    settle: (id, body) => request("POST", `/api/commitments/${id}/settle`, body),
     digest: (days) => request("GET", `/api/commitments/digest${qs({ days })}`),
     review: () => request("GET", "/api/commitments/review"),
     resolve: (id, body) => request("POST", `/api/commitments/review/${id}`, body),
@@ -118,6 +124,11 @@ export const api = {
     updateItem: (id, data) => request("PATCH", `/api/context-items/${id}`, data),
     removeItem: (id) => request("DELETE", `/api/context-items/${id}`),
     upcoming: (days) => request("GET", `/api/contexts/upcoming${qs({ days })}`),
+  },
+  things: {
+    search: (q) => request("GET", `/api/things/search${qs({ q })}`),
+    note: (id, note) => request("PATCH", `/api/person-things/${id}`, { note }),
+    forget: (id) => request("DELETE", `/api/person-things/${id}`),
   },
   settings: {
     get: () => request("GET", "/api/settings"),

@@ -1,11 +1,13 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
+import { applyTheme } from "./theme.js";
 import "./index.css";
 import { installCopilot } from "./copilot-context.js";
 
 installCopilot();   // window.hoardCopilot: what the Faustus panel reads from this app
 
+applyTheme();
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <App />

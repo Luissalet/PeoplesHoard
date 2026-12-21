@@ -28,6 +28,7 @@ import { whatsappLastContact, setWhatsappLastContact } from "./whatsapp.js";
 import * as contexts from "./contexts.js";
 import * as knowledge from "./mopple-shadow.js";
 import * as photos from "./photos.js";
+import { daysSince, today } from "./dates.js";
 import * as shared from "./shared-things.js";
 
 // Express 4 does not catch a rejected promise: hand it to the error handler.
@@ -72,6 +73,7 @@ export function installRoutes(app, { version, dataDirConfigured }) {
     res.json({
       version,
       dataDir: dataDir(),
+      people: db().prepare("SELECT COUNT(*) AS n FROM people WHERE archived = 0").get().n,
       circles: people.circleCounts(),
       commitments: commitments.counts(),
     });
@@ -89,7 +91,12 @@ export function installRoutes(app, { version, dataDirConfigured }) {
   app.get("/api/people", asyncRoute(async (req, res) => {
     const q = req.query.q || "";
     const centralIds = await knowledge.centralPeople(q);
-    res.json(people.listPeople({ q, circle: req.query.circle || "", archived: req.query.archived || "false", centralIds }));
+    // what is open with each one, so the list can say it without asking person by person
+    const open = new Map(db().prepare(`SELECT person_id, SUM(direction = 'i_owe') AS i_owe, SUM(direction = 'owed_to_me') AS owed_to_me,
+      SUM(due IS NOT NULL AND due < ?) AS overdue FROM commitments WHERE status = 'open' AND person_id IS NOT NULL GROUP BY person_id`).all(today())
+      .map(({ person_id, ...counts }) => [person_id, counts]));
+    res.json(people.listPeople({ q, circle: req.query.circle || "", archived: req.query.archived || "false", centralIds })
+      .map((p) => ({ ...p, days_since_contact: daysSince(p.last_contact_at), open: open.get(p.id) || { i_owe: 0, owed_to_me: 0, overdue: 0 } })));
   }));
   // before /api/people/:id, which would take "duplicates" for an id
   app.get("/api/people/duplicates", (req, res) => {

@@ -1,303 +1,187 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { changedFields, rebaseForm } from "../copilot-context.js";
+// One person: what is pending between you and what you have talked about, with everything you know of them beside it.
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useCopilotContext, useCopilotRefresh } from "../copilot-hooks.js";
 import { api } from "../api.js";
 import { useApp } from "../App.jsx";
-import { Page, Section, Field, useAction, ConfirmDialog, ItemLoadError } from "../components/ui.jsx";
-import { PersonCommitments } from "../components/Commitments.jsx";
-import { FactsSection, AliasesSection, InteractionsSection, RemindersSection, GiftsSection } from "../components/PersonSections.jsx";
-import { DatesSection, PreparePanel } from "../components/CrmExtras.jsx";
-import { daysAgoLabel, birthdayLabel } from "../format.js";
-import { FamilyRelated, familyLanguage } from "../family-related.js";
+import { Cara, ConfirmDialog, Dialogo, ItemLoadError, Menu, Section, useAction } from "../components/ui.jsx";
+import { Ic } from "../components/icons.jsx";
+import { L } from "../lang.js";
+import { Pendiente } from "../components/Commitments.jsx";
+import { Datos, Contacto, Historia, Recordatorios, Regalos } from "../components/PersonSections.jsx";
+import { Fechas, PreparePanel } from "../components/CrmExtras.jsx";
+import { Entregar, Vuestro } from "../components/Vuestro.jsx";
+import { birthdayLabel, daysAgoLabel, daysUntilBirthday } from "../format.js";
+import { FamilyRelated } from "../family-related.js";
 import { FamilyLinksOf } from "../family-links.js";
+import { pickPhoto } from "../photo.js";
 
-function HeaderForm({ person, onSave, onCancel, busy }) {
-  const fromPerson = (p) => ({
-    name: p.name,
-    nickname: p.nickname,
-    circles: p.circles.join(", "),
-    birthday: p.birthday || "",
-    location: p.location,
-    how_met: p.how_met,
-    contact_every_days: p.contact_every_days ?? "",
-  });
-  const [form, setForm] = useState(() => fromPerson(person));
-  const [base, setBase] = useState(() => fromPerson(person));   // only the fields the user changes are saved
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
-  // The record reloaded under the form (the assistant changed it): untouched fields follow it, typed ones stay.
-  const personKey = JSON.stringify(fromPerson(person));
-  useEffect(() => {
-    const next = fromPerson(person);
-    if (JSON.stringify(next) === JSON.stringify(base)) return;
-    setForm((f) => rebaseForm(base, next, f));
-    setBase(next);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [personKey]);
-  const changed = changedFields(base, form);
-  useCopilotContext(() => ({ editors: [{ kind: "person-form", object_id: person.id, dirty: Object.keys(changed).length > 0, fields: form, changed }] }));
-  const submit = (e) => {
-    e.preventDefault();
-    const payload = {
-      name: form.name,
-      nickname: form.nickname,
-      circles: form.circles.split(",").map((c) => c.trim()).filter(Boolean),
-      birthday: form.birthday.trim() || null,
-      location: form.location,
-      how_met: form.how_met,
-      contact_every_days: form.contact_every_days === "" ? null : Number(form.contact_every_days),
-    };
-    onSave(Object.fromEntries(Object.entries(payload).filter(([k]) => k in changed)));
+/** Served by this app: the marks and buttons of what an agent proposes. */
+const PROPOSALS = "/api/family/proposals.js";
+
+/** One field of the person, edited where it is read: it saves when you leave it, and Esc puts back what it said. */
+function Campo({ person, field, label, value, onSave, multiline = false, format, parse, className = "h-campo suave", ...props }) {
+  const shown = String(value ?? "");
+  const [draft, setDraft] = useState(null);
+  const skip = useRef(false);
+  const dirty = draft !== null && draft !== shown;
+  useCopilotContext(() => (dirty ? { editors: [{ kind: field === "summary" ? "person-summary" : field === "notes" ? "person-notes" : "person-form", object_id: person.id, dirty: true, fields: { [field]: draft }, changed: { [field]: draft } }] } : null));
+  const save = async () => {
+    if (skip.current) { skip.current = false; return setDraft(null); }
+    if (!dirty) return setDraft(null);
+    const sent = draft;
+    if (await onSave({ [field]: parse ? parse(sent) : sent })) setDraft((now) => (now === sent ? null : now));
   };
-  return (
-    <form onSubmit={submit} className="panel grid gap-3 sm:grid-cols-2">
-      <Field label="Nombre"><input className="field" value={form.name} onChange={set("name")} required maxLength={120} /></Field>
-      <Field label="Apodo"><input className="field" value={form.nickname} onChange={set("nickname")} maxLength={80} /></Field>
-      <Field label="Círculos" help="Separados por comas"><input className="field" value={form.circles} onChange={set("circles")} placeholder="familia, amigos, trabajo" /></Field>
-      <Field label="Cumpleaños" help="AAAA-MM-DD, o --MM-DD si no sabes el año"><input className="field" value={form.birthday} onChange={set("birthday")} placeholder="1990-03-14 o --03-14" /></Field>
-      <Field label="Ubicación"><input className="field" value={form.location} onChange={set("location")} maxLength={120} /></Field>
-      <Field label="Cómo os conocisteis"><input className="field" value={form.how_met} onChange={set("how_met")} maxLength={2000} /></Field>
-      <Field label="Hablar cada (días)" help="Vacío = sin recordatorio de contacto"><input className="field" inputMode="numeric" value={form.contact_every_days} onChange={set("contact_every_days")} placeholder="30" /></Field>
-      <div className="flex items-end gap-2">
-        <button type="submit" className="btn btn-primary" disabled={busy}>Guardar datos</button>
-        <button type="button" className="btn" onClick={onCancel}>Cancelar</button>
-      </div>
-    </form>
-  );
+  const Tag = multiline ? "textarea" : "input";
+  return <Tag className={className} aria-label={label} data-proposal-path={field} value={draft ?? (format ? format(value) : shown)} onFocus={() => setDraft(shown)} onChange={(e) => setDraft(e.target.value)} onBlur={save}
+    onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); skip.current = true; e.currentTarget.blur(); } else if (e.key === "Enter" && !e.shiftKey && field !== "notes") { e.preventDefault(); e.currentTarget.blur(); } }} {...props} />;
 }
 
-function MergePanel({ person, onDone, notify }) {
+function Fusionar({ person, onDone, onClose, notify }) {
   const [q, setQ] = useState("");
-  const [candidates, setCandidates] = useState([]);
+  const [found, setFound] = useState([]);
   const [run, busy] = useAction(notify);
   useCopilotContext(() => ({ editors: [{ kind: "person-merge", object_id: person.id, dirty: q.trim() !== "", fields: { search: q } }] }));
-  const search = async (value) => {
-    setQ(value);
-    if (!value.trim()) return setCandidates([]);
-    try {
-      const results = await api.people.list({ q: value });
-      setCandidates(results.filter((p) => p.id !== person.id));
-    } catch { /* ignore transient search errors */ }
-  };
-  const merge = async (other) => {
-    const out = await run(() => api.people.merge(person.id, other.id), `Fusionada con ${other.name}.`);
-    if (out) onDone();
-  };
+  useEffect(() => {
+    if (!q.trim()) { setFound([]); return undefined; }
+    const t = setTimeout(() => api.people.list({ q, archived: "all" }).then((all) => setFound(all.filter((p) => p.id !== person.id).slice(0, 8)), () => {}), 140);
+    return () => clearTimeout(t);
+  }, [q, person.id]);
   return (
-    <div className="panel mt-3">
-      <p className="help mb-2">Busca a la persona duplicada. Sus datos, alias, contactos y recordatorios pasarán aquí; ella se borrará.</p>
-      <input className="field" value={q} onChange={(e) => search(e.target.value)} placeholder="Buscar persona duplicada…" autoFocus />
-      {candidates.length > 0 && (
-        <ul className="mt-2 divide-y" style={{ borderColor: "var(--line)" }}>
-          {candidates.map((c) => (
-            <li key={c.id} className="flex items-center justify-between gap-2 py-2 text-[13px]">
-              <span>{c.name} {c.nickname && <span className="help">«{c.nickname}»</span>}</span>
-              <button type="button" className="btn btn-sm" disabled={busy} onClick={() => merge(c)}>Fusionar en esta persona</button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <Dialogo title={L(`Fusionar con ${person.name}`, `Merge into ${person.name}`)} onClose={onClose}>
+      <p className="t2 mb-2">{L("Todo lo de la persona repetida pasa a esta y la repetida se borra.", "Everything of the duplicate moves here and the duplicate is deleted.")}</p>
+      <input className="h-campo" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("Buscar a la persona repetida", "Search the duplicate")} aria-label={L("Buscar a la persona repetida", "Search the duplicate")} autoFocus />
+      <ul className="mt-2">
+        {found.map((other) => <li key={other.id} className="fila py-1"><Cara person={other} /><span className="crece corta">{other.name}</span>
+          <button type="button" className="h-btn h-btn-s" disabled={busy} onClick={async () => { if (await run(() => api.people.merge(person.id, other.id), L(`Fusionada con ${other.name}`, `Merged with ${other.name}`))) onDone(); }}>{L("Fusionar", "Merge")}</button></li>)}
+      </ul>
+    </Dialogo>
   );
 }
 
-function ConversationBrief({ brief }) {
-  if (!brief) return null;
-  const hasContent = brief.person.summary || brief.facts.length || brief.recent_interactions.length || brief.open_reminders.length;
-  return (
-    <Section title="Antes de hablar">
-      {!hasContent ? <p className="help">Añade algún dato o contacto para preparar la próxima conversación.</p> : (
-        <div className="grid gap-4 md:grid-cols-3 text-[13px]">
-          <div>
-            <h3 className="font-semibold mb-2">Lo que sabes</h3>
-            {brief.person.summary && <p className="mb-2">{brief.person.summary}</p>}
-            {brief.facts.length ? <ul className="space-y-1">{brief.facts.map((f) => (
-              <li key={f.id}><span className="help">{f.key}:</span> {f.value}</li>
-            ))}</ul> : <p className="help">Sin datos añadidos.</p>}
-            {brief.conflicting_facts.map((group) => <p key={group.key} className="help mt-2">Hay varios datos para «{group.key}»; comprueba cuál sigue vigente.</p>)}
-          </div>
-          <div>
-            <h3 className="font-semibold mb-2">Últimos contactos</h3>
-            {brief.recent_interactions.length ? <ul className="space-y-2">{brief.recent_interactions.map((item) => (
-              <li key={item.id}><time className="help" dateTime={item.at}>{new Date(item.at).toLocaleDateString("es-ES")}</time>{item.summary && <> · {item.summary}</>}</li>
-            ))}</ul> : <p className="help">Aún no hay contactos registrados.</p>}
-            {brief.interaction_count > brief.recent_interactions.length && <p className="help mt-2">{brief.interaction_count - brief.recent_interactions.length} contactos anteriores en la línea de tiempo.</p>}
-          </div>
-          <div>
-            <h3 className="font-semibold mb-2">Pendiente</h3>
-            {brief.open_reminders.length ? <ul className="space-y-2">{brief.open_reminders.map((item) => (
-              <li key={item.id}><time className="help" dateTime={item.due}>{new Date(`${item.due}T12:00:00`).toLocaleDateString("es-ES")}</time> <span className="help">({item.days_until_due < 0 ? `hace ${-item.days_until_due} días` : item.days_until_due === 0 ? "hoy" : `en ${item.days_until_due} días`})</span> · {item.text}</li>
-            ))}</ul> : <p className="help">Sin recordatorios pendientes.</p>}
-          </div>
-        </div>
-      )}
-    </Section>
-  );
+/** Delivering a commitment chosen from the palette. */
+function Entregado({ id, ...props }) {
+  const [commitment, setCommitment] = useState(null);
+  useEffect(() => { api.commitments.get(id).then(setCommitment, props.onClose); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  return commitment && <Entregar commitment={commitment} {...props} />;
 }
 
-export default function Persona({ id, mark }) {
+export default function Persona({ id, mark, onBack, onChange }) {
   const { notify } = useApp();
   const [person, setPerson] = useState(null);
-  const [brief, setBrief] = useState(null);
-  const [editing, setEditing] = useState(false);
-  const [merging, setMerging] = useState(false);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState(null);
-  const [summaryDraft, setSummaryDraft] = useState(null);
-  const [notesDraft, setNotesDraft] = useState(null);
-  const [relatedCount, setRelatedCount] = useState(0);
+  const [preparing, setPreparing] = useState(false);
+  const [merging, setMerging] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [delivering, setDelivering] = useState(null);
+  const [related, setRelated] = useState(0);
   const [run, busy] = useAction(notify);
+  const root = useRef(null);
 
   const load = useCallback(async () => {
     setError(null);
-    const record = api.people.get(id).then(setPerson, setError);
-    const conversation = api.people.brief(id).then(setBrief, () => setBrief(null));
-    await Promise.all([record, conversation]);
+    await api.people.get(id).then(setPerson, setError);
   }, [id]);
   useEffect(() => { load(); }, [load]);
   useCopilotRefresh(() => { load(); });
-  useCopilotContext(() => ({ editors: [
-    ...(person && summaryDraft !== null ? [{ kind: "person-summary", object_id: person.id, dirty: summaryDraft !== person.summary, fields: { summary: summaryDraft } }] : []),
-    ...(person && notesDraft !== null ? [{ kind: "person-notes", object_id: person.id, dirty: notesDraft !== person.notes, fields: { notes: notesDraft } }] : []),
-  ] }));
+  const reload = useCallback(() => { load(); onChange?.(); }, [load, onChange]);
+  // changes an agent proposes show on each field, with their keep and discard beside it
+  const loaded = !!person;
+  useEffect(() => {
+    if (!loaded) return undefined;
+    let live = true, handle = null;
+    import(/* @vite-ignore */ PROPOSALS).then(() => { if (live && root.current) handle = window.hoardProposals?.watch(root.current, { uri: `hoard://people/person/${id}` }); }, () => {});
+    const applied = () => { load(); onChange?.(); };
+    document.addEventListener("hoard-proposal-applied", applied);
+    return () => { live = false; (handle?.disconnect || handle?.stop || (typeof handle === "function" ? handle : null))?.call(handle); document.removeEventListener("hoard-proposal-applied", applied); };
+  }, [id, loaded, load, onChange]);
+
+  useEffect(() => {
+    const on = { "people:prepare": (e) => { if (e.detail === id) setPreparing(true); }, "people:changed": () => { load(); }, "people:deliver": (e) => setDelivering(e.detail) };
+    for (const [name, fn] of Object.entries(on)) window.addEventListener(name, fn);
+    return () => { for (const [name, fn] of Object.entries(on)) window.removeEventListener(name, fn); };
+  }, [id, load]);
 
   if (error) return <ItemLoadError missing={error.status === 404} retry={load} />;
-  if (!person) return <p className="help p-8">Cargando…</p>;
+  if (!person) return <div className="h-vacio" role="status">{L("Cargando", "Loading")}</div>;
 
-  const saveHeader = async (patch) => {
-    const out = await run(() => api.people.update(id, patch), "Datos guardados.");
-    if (out) { setEditing(false); load(); }
+  const save = async (patch) => {
+    const out = await run(() => api.people.update(id, patch));
+    if (out) reload();
+    return !!out;
   };
-  const saveSummary = async () => {
-    if (summaryDraft === null || summaryDraft === person.summary) return setSummaryDraft(null);
-    const sent = summaryDraft;
-    const out = await run(() => api.people.update(id, { summary: sent }), "Resumen guardado.");
-    if (!out) return;
-    setSummaryDraft((current) => current === sent ? null : current);
-    load();
-  };
-  const saveNotes = async () => {
-    if (notesDraft === null || notesDraft === person.notes) return setNotesDraft(null);
-    const sent = notesDraft;
-    const out = await run(() => api.people.update(id, { notes: sent }), "Notas guardadas.");
-    if (!out) return;
-    setNotesDraft((current) => current === sent ? null : current);
-    load();
-  };
-  const toggleArchive = async () => {
-    const out = await run(() => api.people.update(id, { archived: !person.archived }), person.archived ? "Recuperada." : "Archivada.");
-    if (out) load();
-  };
-  const confirmDelete = async () => {
-    setConfirmingDelete(false);
-    if (await run(() => api.people.remove(id), "Persona borrada.")) window.location.hash = "#/personas";
-  };
-  // the person's living card (ideas, plans, pending things): created the first time it is opened
-  const openContext = async () => {
-    const card = await run(() => api.contexts.ofPerson(id));
-    if (card) window.location.hash = `#/contextos/${card.context.id}`;
-  };
+  const archive = async () => { if (await run(() => api.people.update(id, { archived: !person.archived }))) { notify({ kind: "ok", text: person.archived ? L("Recuperada", "Restored") : L("Archivada", "Archived"), undo: () => api.people.update(id, { archived: person.archived }).then(reload) }); reload(); } };
+  const remove = async () => { setDeleting(false); if (await run(() => api.people.remove(id), L("Persona borrada", "Person deleted"))) { onChange?.(); onBack(); } };
+  const openContext = async () => { const card = await run(() => api.contexts.ofPerson(id)); if (card) window.location.hash = `#/contextos/${card.context.id}`; };
+  const photo = async () => { const data = await pickPhoto().catch((e) => notify({ kind: "error", text: e.message })); if (data && await run(() => api.people.setPhoto(id, data), L("Foto guardada", "Photo saved"))) reload(); };
+  const mail = person.aliases.find((a) => a.kind === "email"), phone = person.aliases.find((a) => a.kind === "phone");
+  const soon = daysUntilBirthday(person.birthday);
+  const target = (kind) => (mark?.startsWith(`${kind}-`) ? mark.slice(kind.length + 1) : null);
 
   return (
-    <Page
-      familyRef={`person-${id}`} familyTitle={person.name}
-      title={
-        <span>
-          <a href="#/personas" className="btn-link mr-2 text-[13px]" style={{ color: "var(--supporting-ink)" }}>← Personas</a>
-          <br className="sm:hidden" />
-          {person.name}
-        </span>
-      }
-      titleAside={!editing && !person.archived && relatedCount > 0 && (
-        <button type="button" className="btn btn-sm" aria-controls="family-related" onClick={() => {
-          const related = document.getElementById("family-related");
-          related.scrollIntoView({ block: "start" });
-          related.querySelector("hoard-related")?.shadowRoot?.querySelector("button")?.focus({ preventScroll: true });
-        }}>{familyLanguage() === "en" ? "Related" : "Relacionado"} ({relatedCount})</button>
-      )}
-      description={person.nickname ? `«${person.nickname}»` : undefined}
-      actions={
-        !editing && (
-          <>
-            <button type="button" className="btn btn-primary" aria-expanded={preparing} onClick={() => setPreparing(true)} title="Resumen de lo último, compromisos abiertos y temas pendientes, escrito con el modelo de la familia">Prepárame</button>
-            <button type="button" className="btn" onClick={() => { setRelatedCount(0); setEditing(true); }}>Editar datos</button>
-            <button type="button" className="btn" disabled={busy} title="Ideas de regalo, planes con fecha, pendientes, gustos y lugares de esta persona" onClick={openContext}>Contexto</button>
-            <button type="button" className="btn" disabled={busy} title="Nombre, apodo, teléfonos, correos, cumpleaños, ubicación y círculos guardados" onClick={() => run(() => api.people.downloadVcard([id]), "Contacto descargado en vCard.")}>Descargar .vcf</button>
-            <button type="button" className="btn" onClick={() => setMerging((v) => !v)} aria-expanded={merging}>Fusionar</button>
-            <button type="button" className="btn" onClick={toggleArchive}>{person.archived ? "Recuperar" : "Archivar"}</button>
-            <button type="button" className="btn btn-danger" onClick={() => setConfirmingDelete(true)}>Borrar</button>
-          </>
-        )
-      }
-    >
-      {editing ? (
-        <div className="mb-4"><HeaderForm person={person} onSave={saveHeader} onCancel={() => setEditing(false)} busy={busy} /></div>
-      ) : (
-        <div className="mb-4 flex flex-wrap items-center gap-2 text-[13px]">
-          {person.circles.map((c) => <span key={c} className="chip chip-circle">{c}</span>)}
-          {person.birthday && <span className="chip" data-ref={`birthday-${person.id}`} data-hoard-title={`Cumpleaños de ${person.name}`}>🎂 {birthdayLabel(person.birthday)}</span>}
-          {person.location && <span className="help">{person.location}</span>}
-          {person.archived && <span className="chip chip-warn">Archivada</span>}
-          <span className="help">· Último contacto {daysAgoLabel(person.days_since_contact)}</span>
+    <div className="pagina" ref={root}>
+      <header className="h-herr">
+        <button type="button" className="h-btn h-btn-0 h-btn-i solo-m" onClick={onBack} aria-label={L("Volver a la lista", "Back to the list")}><Ic n="atras" /></button>
+        <span className="crece corta t3 no-m">{person.archived ? L("Archivada", "Archived") : person.days_since_contact === null ? L("Sin contacto registrado", "No contact yet") : L(`Último contacto ${daysAgoLabel(person.days_since_contact)}`, `Last contact ${person.days_since_contact} days ago`)}</span>
+        <span className="crece solo-m" />
+        {related > 0 && !person.archived && <button type="button" className="h-btn h-btn-0 no-m" onClick={() => { const box = document.getElementById("family-related"); box?.scrollIntoView({ block: "start" }); box?.querySelector("hoard-related")?.shadowRoot?.querySelector("button")?.focus({ preventScroll: true }); }}>{L("Relacionado", "Related")} {related}</button>}
+        {mail && <a className="h-btn h-btn-0 h-btn-i" href={`mailto:${mail.value}`} title={mail.value} aria-label={L("Escribir un correo", "Write an e-mail")}><Ic n="email" /></a>}
+        {phone && <a className="h-btn h-btn-0 h-btn-i" href={`tel:${phone.value.replace(/\s/g, "")}`} title={phone.value} aria-label={L("Llamar", "Call")}><Ic n="call" /></a>}
+        <button type="button" className="h-btn" onClick={() => setPreparing(true)}>{L("Prepárame", "Prepare me")}</button>
+        <Menu items={[
+          { label: person.photo ? L("Cambiar la foto", "Change the photo") : L("Poner una foto", "Add a photo"), icon: "foto", onSelect: photo },
+          ...(person.photo ? [{ label: L("Quitar la foto", "Remove the photo"), onSelect: async () => { if (await run(() => api.people.clearPhoto(id))) reload(); } }] : []),
+          { label: L("Abrir su contexto", "Open their context"), icon: "contextos", onSelect: openContext },
+          { label: L("Descargar .vcf", "Download .vcf"), onSelect: () => run(() => api.people.downloadVcard([id]), L("Contacto descargado", "Contact downloaded")) },
+          { label: L("Fusionar con otra ficha", "Merge with another"), onSelect: () => setMerging(true) },
+          null,
+          { label: person.archived ? L("Recuperar", "Restore") : L("Archivar", "Archive"), icon: "archivo", disabled: busy, onSelect: archive },
+          { label: L("Borrar", "Delete"), danger: true, onSelect: () => setDeleting(true) },
+        ]} />
+      </header>
+      <div className="h-rueda">
+        <div className="persona-cab" data-ref={`person-${id}`} data-hoard-title={person.name}>
+          <button type="button" className="retrato" onClick={photo} title={person.photo ? L("Cambiar la foto", "Change the photo") : L("Poner una foto", "Add a photo")} aria-label={person.photo ? L("Cambiar la foto", "Change the photo") : L("Poner una foto", "Add a photo")}><Cara person={person} size={76} /></button>
+          <div className="crece">
+            <Campo person={person} field="name" label={L("Nombre", "Name")} value={person.name} onSave={(p) => (p.name.trim() ? save(p) : Promise.resolve(true))} className="nombre" maxLength={120} />
+            <Campo person={person} field="summary" label={L("Quién es", "Who they are")} value={person.summary} onSave={save} multiline className="resumen" maxLength={4000} placeholder={L("Quién es, en dos líneas", "Who they are, in two lines")} rows={1} />
+          </div>
         </div>
-      )}
-      {merging && <MergePanel person={person} onDone={() => { setMerging(false); load(); }} notify={notify} />}
-
-      {preparing && <div className="mb-4"><PreparePanel person={person} notify={notify} onClose={() => setPreparing(false)} /></div>}
-
-      <div className="mb-4"><ConversationBrief brief={brief} /></div>
-
-      <div className="mb-4"><Section title="Compromisos"><PersonCommitments targetId={mark?.startsWith("commitment-") ? mark.slice("commitment-".length) : null} person={person} reload={load} notify={notify} /></Section></div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Section title="Resumen">
-          <textarea
-            className="field"
-            style={{ minHeight: 100 }}
-            value={summaryDraft ?? person.summary}
-            onChange={(e) => setSummaryDraft(e.target.value)}
-            onBlur={saveSummary}
-            placeholder="Un párrafo: quién es esta persona."
-          />
-          <FamilyLinksOf text={person.summary} label="Enlaces del resumen" off={!!person.archived} />
-        </Section>
-        <Section title="Notas">
-          <textarea
-            className="field"
-            style={{ minHeight: 100 }}
-            value={notesDraft ?? person.notes}
-            onChange={(e) => setNotesDraft(e.target.value)}
-            onBlur={saveNotes}
-            placeholder="Notas libres en markdown."
-          />
-          <FamilyLinksOf text={person.notes} label="Enlaces de las notas" off={!!person.archived} />
-        </Section>
+        <hoard-proposal uri={`hoard://people/person/${id}`} />
+        <div className="persona-dos">
+          <div className="hilo">
+            <Pendiente person={person} reload={reload} notify={notify} targetId={target("commitment")} />
+            <Historia person={person} reload={reload} notify={notify} />
+            <Vuestro person={person} notify={notify} />
+          </div>
+          <aside className="sabes" aria-label={L("Lo que sabes", "What you know")}>
+            <Section>
+              <div className="h-dato"><span>{L("Apodo", "Nickname")}</span><Campo person={person} field="nickname" label={L("Apodo", "Nickname")} value={person.nickname} onSave={save} maxLength={80} /></div>
+              <div className="h-dato"><span>{L("Círculos", "Circles")}</span><Campo person={person} field="circles" label={L("Círculos", "Circles")} value={person.circles.join(", ")} onSave={save} parse={(v) => v.split(",").map((c) => c.trim()).filter(Boolean)} placeholder={L("familia, amigos", "family, friends")} /></div>
+              <div className="h-dato"><span>{L("Vive en", "Lives in")}</span><Campo person={person} field="location" label={L("Vive en", "Lives in")} value={person.location} onSave={save} maxLength={120} /></div>
+              <div className="h-dato" data-ref={`birthday-${person.id}`} data-hoard-title={`Cumpleaños de ${person.name}`}><span>{L("Cumpleaños", "Birthday")}</span>
+                <span className="fila"><Campo person={person} field="birthday" label={L("Cumpleaños", "Birthday")} value={person.birthday} onSave={save} parse={(v) => v.trim() || null} format={birthdayLabel} className="h-campo suave justo" placeholder="1990-03-14 o --03-14" title={L("AAAA-MM-DD, o --MM-DD sin el año", "YYYY-MM-DD, or --MM-DD without the year")} />
+                  {soon !== null && soon <= 30 && <small className="aqui corta">{soon === 0 ? L("hoy", "today") : L(`en ${soon} días`, `in ${soon} days`)}</small>}</span></div>
+              <div className="h-dato"><span>{L("Hablar cada", "Talk every")}</span><Campo person={person} field="contact_every_days" label={L("Hablar cada, en días", "Talk every, in days")} value={person.contact_every_days ?? ""} onSave={save} parse={(v) => (parseInt(v, 10) > 0 ? parseInt(v, 10) : null)} format={(v) => (v ? L(`${v} días`, `${v} days`) : "")} inputMode="numeric" placeholder={L("sin aviso", "no reminder")} /></div>
+              <div className="h-dato"><span>{L("Os conocisteis", "You met")}</span><Campo person={person} field="how_met" label={L("Cómo os conocisteis", "How you met")} value={person.how_met} onSave={save} multiline rows={1} className="h-campo suave linea" maxLength={2000} /></div>
+            </Section>
+            <Contacto person={person} reload={reload} notify={notify} />
+            <Datos person={person} reload={reload} notify={notify} />
+            <Fechas person={person} reload={reload} notify={notify} />
+            <Recordatorios person={person} reload={reload} notify={notify} />
+            <Regalos person={person} notify={notify} />
+            <Section title={L("Notas", "Notes")}>
+              <Campo person={person} field="notes" label={L("Notas", "Notes")} value={person.notes} onSave={save} multiline rows={4} maxLength={20000} className="h-campo suave notas" placeholder={L("Escribe lo que quieras recordar", "Write anything worth remembering")} />
+              <FamilyLinksOf text={`${person.summary}\n${person.notes}`} label={L("Enlaces", "Links")} off={!!person.archived} />
+            </Section>
+          </aside>
+        </div>
+        <div className="persona-rel"><FamilyRelated person={person} onCount={setRelated} /></div>
       </div>
-
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <Section title="Datos"><FactsSection person={person} reload={load} notify={notify} /></Section>
-        <Section title="Alias"><AliasesSection person={person} reload={load} notify={notify} /></Section>
-      </div>
-
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <Section title="Fechas señaladas"><DatesSection person={person} reload={load} notify={notify} /></Section>
-        <Section title="Ideas de regalo"><GiftsSection person={person} notify={notify} /></Section>
-      </div>
-
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <Section title="Línea de tiempo"><InteractionsSection person={person} reload={load} notify={notify} /></Section>
-        <Section title="Recordatorios"><RemindersSection person={person} reload={load} notify={notify} /></Section>
-      </div>
-
-      {!editing && <FamilyRelated person={person} onCount={setRelatedCount} />}
-
-      <ConfirmDialog
-        open={confirmingDelete}
-        title="Borrar persona"
-        text={`Se borrará a "${person.name}" junto con sus alias, datos, contactos y recordatorios; sus compromisos se conservan con su nombre. Esta acción no se puede deshacer.`}
-        onConfirm={confirmDelete}
-        onCancel={() => setConfirmingDelete(false)}
-      />
-    </Page>
+      {preparing && <PreparePanel person={person} notify={notify} onClose={() => setPreparing(false)} />}
+      {delivering && <Entregado id={delivering} email={mail?.value} notify={notify} onClose={() => setDelivering(null)} onDone={() => { setDelivering(null); reload(); }} />}
+      {merging && <Fusionar person={person} notify={notify} onClose={() => setMerging(false)} onDone={() => { setMerging(false); reload(); }} />}
+      <ConfirmDialog open={deleting} title={L(`¿Borrar a ${person.name}?`, `Delete ${person.name}?`)} confirmLabel={L("Borrar", "Delete")} onConfirm={remove} onCancel={() => setDeleting(false)}
+        text={L("Se borran sus datos, conversaciones y recordatorios. Sus compromisos se conservan con su nombre. No se puede deshacer.", "Their facts, conversations and reminders go. Commitments stay with the name. It cannot be undone.")} />
+    </div>
   );
 }

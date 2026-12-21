@@ -118,9 +118,9 @@ const firstName = (name) => String(name || "").trim().split(/\s+/)[0] || "";
 /** The words of the message when nobody wrote them. */
 export function defaultMessage(commitment, thing = null) {
   const hello = firstName(commitment.person_name) ? `Hola, ${firstName(commitment.person_name)}:` : "Hola:";
-  if (commitment.direction === "owed_to_me") return { subject: commitment.text, message: `${hello}\n\n¿Cómo vas con esto? «${commitment.text}»\n\n¡Gracias!` };
+  if (commitment.direction === "owed_to_me") return { subject: commitment.text, message: `${hello}\n\n¿Cómo vas con esto? «${commitment.text}»\n\nGracias.` };
   const link = thing?.url ? `\n\n${thing.url}` : "";
-  return { subject: thing?.title || commitment.text, message: `${hello}\n\n${thing ? `Aquí tienes ${thing.title ? `«${thing.title}»` : "lo que te dije"}.` : `Sobre lo que quedamos: ${commitment.text}.`}${link}\n\n¡Un abrazo!` };
+  return { subject: thing?.title || commitment.text, message: `${hello}\n\n${thing ? `Aquí tienes ${thing.title ? `«${thing.title}»` : "lo que te dije"}.` : `Sobre lo que quedamos: ${commitment.text}.`}${link}\n\nUn abrazo` };
 }
 
 /** Hand over what was promised (or ask for what is owed) by mail, with the thing attached. */
