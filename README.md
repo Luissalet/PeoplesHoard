@@ -16,6 +16,7 @@ The app works on its own and exposes the same data to an assistant through MCP. 
 **People**
 - Instant search that ignores accents and matches partial names, nicknames and aliases, with circle chips as a filter; cards show circles, "last contact 12 days ago" and a birthday-soon badge.
 - Person page with a conversation brief (facts, up to five recent contacts, open reminders and commitments), an editable header (name, nickname, circles, birthday, location and contact cadence), summary and notes saved on blur, editable facts and aliases (WhatsApp name, e-mail and phone).
+- A photo per person, added from the page, by an assistant or inside an imported vCard. Exported vCards carry it.
 - Special dates per person (such as anniversaries and saints’ days) next to the birthday. Yearly dates can omit the year. One-off dates need it.
 - Gift ideas per person with optional page and budget; a price or stock watcher can be requested from the product-watching app.
 - Archive a person or recover them from their page. **Buscar duplicados** suggests pairs by name similarity or shared e-mail or phone. A matching birthday can raise the score. You can delete a person from their page or merge a pair. A merge combines linked records and fills empty profile fields. It removes duplicate aliases, special dates with the same label and date, and interactions that share a source reference.
@@ -104,7 +105,7 @@ For PWA installation in a supported browser, use HTTPS through a private tunnel 
 }
 ```
 
-`faustus-plugin.json` describes the app for Faustus. `GET /api/agent/tools` lists the 46 native tools and their schemas. `POST /api/agent/call` runs them with the app's bearer token. See [`docs/API.md`](docs/API.md) for REST routes.
+`faustus-plugin.json` describes the app for Faustus. `GET /api/agent/tools` lists the 55 native tools and their schemas. `POST /api/agent/call` runs them with the app's bearer token. See [`docs/API.md`](docs/API.md) for REST routes.
 
 | Area | Tools |
 | --- | --- |
@@ -116,6 +117,7 @@ For PWA installation in a supported browser, use HTTPS through a private tunnel 
 | Mail and gifts | `contacts_sync_mail`, `gift_idea_add`, `gift_ideas`, `gift_watch` |
 | Contexts | `context_list`, `context_get`, `context_create`, `context_capture`, `context_item_add`, `context_item_update`, `context_item_remove`, `context_upcoming` |
 | vCard | `import_people_vcard`, `export_people_vcard` |
+| From other apps | `contact_receive`, `agenda_receive`, `person_photo_set` |
 
 Name lookups can return ranked candidates or report ambiguity. The tool instructions tell the assistant to confirm merge and delete with the user before calling the tools.
 
@@ -123,6 +125,7 @@ Name lookups can return ranked candidates or report ambiguity. The tool instruct
 
 - **Copilot**. The Faustus button opens the assistant in a side panel. Faustus keeps the conversation. The app relays it with the current page, filters, person and active editor. After a turn the app refreshes data and preserves typed drafts. Partial person edits send only changed fields.
 - **Hub**. The hub handles events, the daily digest, model requests for preparation and extraction, the mail gateway, meeting minutes and product watchers. The family agenda (`GET /api/family/agenda`) includes birthdays, special dates, open reminders, cadence follow-ups, dated open commitments and dated context plans and pending items. Core address-book features work without the hub.
+- **Materials**. `x-family.materials` declares what the app holds (people, contexts, commitments, gift ideas, reminders and noted items), what it takes and what it gives. `GET /api/family/things` lists them, `/api/family/things/preview` shows their content and `/api/family/material` exports them as vCard, JSON, Markdown or iCalendar. The app takes contacts, tasks, deadlines, calendars, photos, links and products from any other app: `contact_receive` fills the person it matches, `agenda_receive` turns a deadline into a reminder that follows its origin, and a link or a product dropped on a person becomes a gift idea.
 - **Skills**. `faustus-plugin.json` names `personal-crm-follow-ups` and `hoard-meeting-prep`. If the bridge finds local copies alongside the app's token file, it also exposes `skills_list`, `skill_read` and `skill-<slug>` prompts.
 - **Knowledge backend (shadow comparison)**. The setting `knowledge.backend` is `local` (default), `shadow` or `mopple`; set it with `POST /api/settings` and `{ "knowledge": { "backend": "shadow" } }`. `local` changes nothing: `find_people` is answered by this app alone and nothing else runs. In `shadow`, `find_people` still answers from the local address book, and the same query is also sent in the background (one worker, queue of 16, 5 s timeout, never blocking or failing the search) to Mopple's Hoard, restricted to what this app imported (`hoard://people/person/` items, personal sphere). Each comparison is appended as only ids, overlap, counts, timings and a short hash of the query (no query text, names, notes or facts) to `mopple-shadow.jsonl` in the data directory, capped at 2000 lines. `GET /api/health` and `GET /api/settings` report a `knowledge` block (`backend`, `effective`, `comparisons`, `mean_overlap`, `errors`, `last_error`, `mopple_reachable`, `dropped`). `mopple` adds semantic matches to search and `find_people`, using current records and filters and favoring exact names. Local search remains available if central recall fails.
 - **Family addresses**. Person and context cards, commitments, gifts, context items, aliases, facts, interactions, reminders, birthdays and special dates have a `hoard://people/<type>/<id>` address. People focuses the item and highlights it for four seconds, opening any collapsed section that contains it. If the item was deleted, the page offers a link back to its list.

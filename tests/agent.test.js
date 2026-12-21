@@ -17,7 +17,7 @@ const EXPECTED = [
   "person_date_add", "person_date_remove", "people_nudges", "prepare_to_meet", "import_people_vcard",
   "context_list", "context_get", "context_create", "context_capture", "context_item_add", "context_item_update",
   "context_item_remove", "context_upcoming",
-  "search_interactions", "export_interactions",
+  "search_interactions", "export_interactions", "contact_receive", "agenda_receive", "person_photo_set",
 ];
 
 let s;

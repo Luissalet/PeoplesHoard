@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { db, transaction } from "./db.js";
 import { getPerson, createPerson, updatePerson } from "./people.js";
+import { photoData, storePhoto } from "./photos.js";
 import { isValidBirthday } from "./dates.js";
 import { findHandle } from "./handles.js";
 import { addAlias } from "./aliases.js";
@@ -45,6 +46,7 @@ export function exportPeopleVcard(input) {
       : `BDAY;VALUE=text:${text(person.birthday)}`);
     if (person.location) lines.push(`ADR:;;;${text(person.location)};;;`);
     if (person.circles.length) lines.push(`CATEGORIES:${person.circles.map(text).join(",")}`);
+    if (person.photo) lines.push(`PHOTO:${photoData(id)}`);
     lines.push("END:VCARD");
     return lines.map(fold).join("\r\n");
   });
@@ -139,6 +141,8 @@ export function parseVcards(text) {
       case "ORG": card.org = splitOn(value, ";").map(unescapeText).filter(Boolean).join(", "); break;
       case "TITLE": card.title = unescapeText(value); break;
       case "NOTE": card.note = unescapeText(value); break;
+      // 4.0 writes a data URL, 2.1 and 3.0 the bare base64; a web address is not fetched
+      case "PHOTO": card.photo = value.replace(/^data:image\/[^,]+,/i, "").replace(/\s+/g, "").replace(/^https?:.*$/i, ""); break;
       default: break;
     }
   }
@@ -198,6 +202,29 @@ function planCard(card, match) {
   };
 }
 
+function applyPlan(plan, card) {
+  if (plan.action === "create") plan.person_id = createPerson(plan.card).id;
+  else if (Object.keys(plan.fill).length) updatePerson(plan.person_id, plan.fill);
+  for (const alias of plan.aliases) {
+    try { addAlias(plan.person_id, alias); } catch { plan.conflicts.push({ ...alias, person_id: null, person_name: "" }); }
+  }
+  for (const fact of plan.facts) addFact(plan.person_id, fact);
+  if (plan.anniversary) addPersonDate(plan.person_id, { label: "Aniversario", date: plan.anniversary, yearly: true });
+  if (card.photo && !getPerson(plan.person_id).photo) {
+    try { storePhoto(plan.person_id, Buffer.from(card.photo, "base64")); } catch { /* a format this app does not show: the contact stays without a photo */ }
+  }
+}
+
+/** One card that came from another app: the same matching and filling as a .vcf. */
+export function importCard(card) {
+  return transaction(() => {
+    const plan = planCard(card, matchCard(card));
+    applyPlan(plan, card);
+    const { card: _card, ...shown } = plan;
+    return { ...shown, person: getPerson(plan.person_id) };
+  });
+}
+
 /**
  * Import a .vcf. Returns { applied, cards, create, update, unchanged, conflicts, items }: one item per card with what was (or
  * would be) done. A handle that already belongs to someone else is never moved: it is listed under conflicts.
@@ -215,17 +242,8 @@ export function importPeopleVcard(input) {
       if (!match && createdByName.has(foldText(card.name))) match = { person: getPerson(createdByName.get(foldText(card.name))), by: "file" };
       const plan = planCard(card, match);
       if (apply) {
-        let personId = plan.person_id;
-        if (plan.action === "create") {
-          personId = createPerson(plan.card).id;
-          createdByName.set(foldText(card.name), personId);
-          plan.person_id = personId;
-        } else if (Object.keys(plan.fill).length) updatePerson(personId, plan.fill);
-        for (const alias of plan.aliases) {
-          try { addAlias(personId, alias); } catch { plan.conflicts.push({ ...alias, person_id: null, person_name: "" }); }
-        }
-        for (const fact of plan.facts) addFact(personId, fact);
-        if (plan.anniversary) addPersonDate(personId, { label: "Aniversario", date: plan.anniversary, yearly: true });
+        applyPlan(plan, card);
+        if (plan.action === "create") createdByName.set(foldText(card.name), plan.person_id);
       }
       const { card: _card, ...shown } = plan;
       items.push(shown);

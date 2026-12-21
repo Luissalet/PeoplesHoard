@@ -18,6 +18,7 @@ La app funciona por sí sola y ofrece los mismos datos a un asistente por MCP. E
 - Ficha de la persona con un resumen para conversar (datos, hasta cinco contactos recientes, recordatorios y compromisos abiertos), cabecera editable (nombre, apodo, círculos, cumpleaños, lugar y cadencia de contacto), resumen y notas que se guardan al salir del campo, y datos y alias editables (nombre de WhatsApp, correo y teléfono).
 - Fechas especiales por persona (como aniversarios y santos) junto al cumpleaños. Las fechas anuales pueden omitir el año. Las fechas únicas lo requieren.
 - Ideas de regalo por persona con página y presupuesto opcionales; se puede pedir a la app de vigilancia de productos que vigile precio o stock.
+- Una foto por persona: se pone desde su ficha, la pone un asistente o llega dentro de una vCard importada. Las vCard exportadas la llevan.
 - Puedes archivar a una persona o recuperarla desde su ficha. **Buscar duplicados** sugiere pares por parecido de nombre o por correo o teléfono en común. La coincidencia de cumpleaños puede subir la puntuación. Puedes borrar a una persona desde su ficha o fusionar un par. La fusión combina los registros asociados y completa los campos vacíos de la ficha. Elimina alias duplicados, fechas señaladas con la misma etiqueta y fecha, y contactos que comparten referencia de origen.
 - **Prepárame** ofrece un repaso escrito antes de ver a alguien, con conversaciones recientes, compromisos, recordatorios abiertos, fechas próximas y una pregunta para empezar. Usa el modelo de la familia a través del hub y ofrece un esquema si el modelo no está disponible.
 
@@ -104,7 +105,7 @@ Para instalar la app como PWA en un navegador compatible, usa HTTPS en el túnel
 }
 ```
 
-`faustus-plugin.json` describe la app para Faustus. `GET /api/agent/tools` lista las 46 herramientas nativas y sus esquemas. `POST /api/agent/call` las ejecuta con el token de la app. Véase [`docs/API.md`](docs/API.md) para las rutas REST.
+`faustus-plugin.json` describe la app para Faustus. `GET /api/agent/tools` lista las 55 herramientas nativas y sus esquemas. `POST /api/agent/call` las ejecuta con el token de la app. Véase [`docs/API.md`](docs/API.md) para las rutas REST.
 
 | Área | Herramientas |
 | --- | --- |
@@ -116,6 +117,7 @@ Para instalar la app como PWA en un navegador compatible, usa HTTPS en el túnel
 | Correo y regalos | `contacts_sync_mail`, `gift_idea_add`, `gift_ideas`, `gift_watch` |
 | Contextos | `context_list`, `context_get`, `context_create`, `context_capture`, `context_item_add`, `context_item_update`, `context_item_remove`, `context_upcoming` |
 | vCard | `import_people_vcard`, `export_people_vcard` |
+| Desde otras apps | `contact_receive`, `agenda_receive`, `person_photo_set` |
 
 Las búsquedas por nombre pueden devolver candidatos ordenados o señalar ambigüedad. Las instrucciones de las herramientas indican al asistente que confirme la fusión o el borrado con la persona antes de ejecutarlos.
 
@@ -123,6 +125,7 @@ Las búsquedas por nombre pueden devolver candidatos ordenados o señalar ambig�
 
 - **Copiloto**. El botón de Faustus abre el asistente en un panel lateral. Faustus guarda la conversación y la app la retransmite junto con la página, los filtros, la persona y el editor activos. Tras cada turno, la app actualiza los datos y conserva los borradores. Las ediciones parciales de la persona solo envían los campos modificados.
 - **Hub**. Gestiona los eventos, el resumen diario, las peticiones al modelo para preparación y extracción, la pasarela de correo, las actas de reuniones y los vigilantes de productos. La agenda familiar (`GET /api/family/agenda`) incluye cumpleaños, fechas señaladas, recordatorios abiertos, seguimientos según cadencia, compromisos abiertos con fecha y planes y pendientes con fecha de los contextos. Las funciones principales de la agenda de contactos funcionan sin el hub.
+- **Materiales**. `x-family.materials` declara lo que tiene la app (personas, contextos, compromisos, ideas de regalo, recordatorios y cosas apuntadas), lo que acepta y lo que entrega. `GET /api/family/things` las lista, `/api/family/things/preview` enseña su contenido y `/api/family/material` las exporta en vCard, JSON, Markdown o iCalendar. Acepta contactos, tareas, plazos, calendarios, fotos, enlaces y productos de cualquier otra app: `contact_receive` completa a la persona que coincide, `agenda_receive` convierte un plazo en un recordatorio que sigue a su origen, y un enlace o un producto llevado a una persona queda como idea de regalo.
 - **Skills**. `faustus-plugin.json` indica `personal-crm-follow-ups` y `hoard-meeting-prep`. Si el puente encuentra copias locales junto al archivo del token de la app, expone también `skills_list`, `skill_read` y los prompts `skill-<slug>`.
 - **Backend de conocimiento (comparación en sombra)**. El ajuste `knowledge.backend` vale `local` (por defecto), `shadow` o `mopple`; se cambia con `POST /api/settings` y `{ "knowledge": { "backend": "shadow" } }`. Con `local` no cambia nada: `find_people` lo responde solo esta app y no se ejecuta nada más. Con `shadow`, `find_people` sigue respondiendo desde la agenda local y la misma consulta se hace también en segundo plano a Mopple's Hoard (un único trabajador, cola de 16, plazo de 5 s, sin bloquear ni hacer fallar la búsqueda), limitada a lo que importó esta app (elementos `hoard://people/person/`, esfera personal). Cada comparación es una línea de `mopple-shadow.jsonl` en la carpeta de datos (solo ids, solape, recuentos, tiempos y un hash corto de la consulta, nunca la consulta, nombres, notas ni datos; con tope de 2000 líneas). `GET /api/health` y `GET /api/settings` devuelven un bloque `knowledge` (`backend`, `effective`, `comparisons`, `mean_overlap`, `errors`, `last_error`, `mopple_reachable`, `dropped`). `mopple` añade coincidencias por significado al buscador y a `find_people`, conserva las fichas y filtros locales y prioriza los nombres exactos. Si falla, la búsqueda local sigue disponible.
 - **Direcciones de la familia**. Las fichas de personas y contextos, los compromisos, regalos, elementos de contexto, alias, datos, contactos, recordatorios, cumpleaños y fechas señaladas tienen dirección `hoard://people/<tipo>/<id>`. Al abrirla, People da el foco al elemento y lo resalta durante cuatro segundos. También abre las secciones plegadas que lo contienen. Si el elemento se ha borrado, ofrece volver a su lista.

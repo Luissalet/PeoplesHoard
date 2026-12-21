@@ -64,6 +64,14 @@ export function addGift(personId, input) {
   return { created: true, gift: getGift(id) };
 }
 
+/** What another app knows of a product ({ title, url, price… }) as the fields of an idea; what the caller says wins. */
+export function giftFromProduct(product = {}, { idea, url, budget } = {}) {
+  const first = (names) => names.map((n) => product[n]).find((v) => v !== undefined && v !== null && v !== "");
+  const price = Number(String(first(["price_max", "target_price", "price", "precio", "amount"]) ?? "").replace(",", ".").replace(/[^\d.]/g, ""));
+  const page = String(first(["url", "link", "page", "product_url"]) ?? "");
+  return { idea: String(idea || first(["title", "name", "nombre", "product"]) || "").slice(0, 300), url: url || (/^https?:\/\//i.test(page) ? page : ""), budget: budget ?? (price > 0 ? price : null) };
+}
+
 export function updateGift(id, patch) {
   const current = db().prepare("SELECT * FROM gift_ideas WHERE id = ?").get(id);
   if (!current) return null;

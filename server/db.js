@@ -262,6 +262,8 @@ export const MIGRATIONS = [
   CREATE INDEX agenda_change_reminder ON agenda_change_outbox(reminder_id);
   `,
   `ALTER TABLE reminders ADD COLUMN origin TEXT;`,
+  // a person's photo: the file name under <data>/photos (photos.js)
+  `ALTER TABLE people ADD COLUMN photo TEXT NOT NULL DEFAULT '';`,
 ];
 
 let database = null;

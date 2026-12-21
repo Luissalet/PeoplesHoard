@@ -8,6 +8,7 @@ import { fold, ftsPrefixQuery } from "./text.js";
 import { findAnyHandle } from "./handles.js";
 import { isValidBirthday, daysSince } from "./dates.js";
 import { clearFollowupAfterContact, deferredFollowup, deferFollowup, followupSchedule } from "./followups.js";
+import { movePhoto } from "./photos.js";
 
 export const ALIAS_KINDS = ["whatsapp", "email", "phone", "handle", "other"];
 
@@ -165,6 +166,7 @@ export function updatePerson(id, patch) {
 export function deletePerson(id) {
   // Commitments outlive the person: they keep the name they had (the link is cleared by the foreign key).
   db().prepare("UPDATE commitments SET person_name_raw = ? WHERE person_id = ?").run(getPerson(id)?.name || "", id);
+  movePhoto(id);
   const changes = db().prepare("DELETE FROM people WHERE id = ?").run(id).changes;
   db().prepare("DELETE FROM people_fts WHERE person_id = ?").run(id);
   return changes > 0;
@@ -382,6 +384,7 @@ export function mergePeople(keepId, dropId) {
       contact_every_days = ?, updated_at = ? WHERE id = ?`)
       .run(JSON.stringify(circles), pick("nickname"), pick("birthday"), pick("location"), pick("how_met"), pick("summary"),
         notes.slice(0, 20000), pick("contact_every_days"), now(), keepId);
+    movePhoto(dropId, keepId);
     db().prepare("DELETE FROM people WHERE id = ?").run(dropId);
     db().prepare("DELETE FROM people_fts WHERE person_id = ?").run(dropId);
     recomputeLastContact(keepId);

@@ -8,6 +8,7 @@ The stdio bridge exposes the same 46 native tools as `GET /api/agent/tools`. To 
 | --- | --- |
 | App status | `GET /api/health`, `GET /api/state` |
 | People and circles | `GET /api/people`, `POST /api/people`, `GET`, `PATCH` or `DELETE /api/people/:id`, `GET /api/circles`, `GET /api/resolve?name=` |
+| Photo | `GET`, `PUT` (`{ "data": "data:image/jpeg;base64,…" }`) or `DELETE /api/people/:id/photo` |
 | Duplicates and preparation | `GET /api/people/duplicates`, `POST /api/people/merge`, `GET /api/people/:id/brief`, `POST /api/people/:id/prepare` |
 | Aliases, facts and special dates | `POST /api/people/:id/aliases`, `/facts` or `/dates` under the same person path. Use `PATCH` or `DELETE` with `/api/aliases/:id`, `/api/facts/:id` or `/api/dates/:id`. |
 | Contact history | `POST /api/people/:id/interactions`, `PATCH` or `DELETE /api/interactions/:id`. See [history search](interaction-history.md) and [export](history-export.md). |

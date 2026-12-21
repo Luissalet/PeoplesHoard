@@ -14,6 +14,7 @@ import { readOrCreateToken, resolveDataDir as commonDataDir } from "./hoard-comm
 import { agendaItems } from "./agenda.js";
 import { installPersonRelated } from "./related.js";
 import { installOpen } from "./hoard-commons/fam-open.js";
+import { installPeopleMaterials } from "./family-materials.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -49,6 +50,8 @@ export function createApp({ dataDir, dataDirConfigured = false, serveStatic = tr
   // «Enlaces de la familia»: hoard:// URIs in the notes and the timeline open the exact place in the app that owns them
   // (resolve, describe and open relayed with this app's token; the page's script at /api/family/uri-links.js).
   installOpen(app);
+  // What this app holds, a look at it and its export, for the hub's shelf and its routes between apps.
+  installPeopleMaterials(app);
   const DIST = path.join(ROOT, "dist");
   if (serveStatic) installSpa(app, DIST, { express }); // also answers a JSON 404 for unknown /api routes
   else app.all(/^\/api(\/.*)?$/, (req, res) => res.status(404).json({ error: "Not found.", code: "not_found" }));

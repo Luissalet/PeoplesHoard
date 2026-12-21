@@ -23,6 +23,8 @@ import { nudgesReport } from "./nudges.js";
 import { prepareToMeet } from "./prepare.js";
 import * as contexts from "./contexts.js";
 import { centralPeople, observeSearch } from "./mopple-shadow.js";
+import { receiveContact, receiveAgenda, contactInput, agendaInput } from "./receive.js";
+import { setPhotoFromFile, clearPhoto } from "./photos.js";
 
 export const AGENT_INSTRUCTIONS = `People's Hoard is the user's private address book: who people are, what to remember about them, and when they last spoke.
 Resolve ambiguous names by asking the user which person they mean — never guess when find_people or get_person returns several candidates; two people can share a first name.
@@ -427,12 +429,13 @@ export const TOOLS = [
     "Save a gift idea for a person (regalo, idea de regalo).\nSave a gift idea for a person with an optional page (url) and budget. The same idea for the same person is not saved twice. Some days before the person's birthday the saved ideas reach the daily digest; gift_watch asks Tantalus to watch its price.\nSinónimos: idea de regalo para, le regalaría, regalo de cumpleaños, qué regalarle, apunta un regalo",
     z.object({
       person: personRef,
-      idea: z.string().trim().min(1).max(300).describe("What to give, in a few words"),
+      idea: z.string().trim().max(300).optional().describe("What to give, in a few words; not needed with product"),
       url: z.string().trim().max(2000).optional().describe("A page where it can be bought"),
       budget: z.number().nonnegative().optional().describe("The most the user wants to pay"),
+      product: z.record(z.string(), z.any()).optional().describe("A product as another app keeps it (title, url, price): fills idea, page and budget"),
     }),
     { idempotentHint: true },
-    ({ person: ref, idea, url, budget }) => gifts.addGift(resolveOrFail(ref).id, { idea, url: url || "", budget: budget ?? null }),
+    ({ person: ref, product, ...given }) => gifts.addGift(resolveOrFail(ref).id, gifts.giftFromProduct(product, given)),
   ),
 
   tool(
@@ -624,6 +627,25 @@ TOOLS.push(tool("export_interactions",
     + "No external messages are read or sent and no export file is stored on the server.\n"
     + "Sinónimos: exportar historial, descargar contactos registrados, historial CSV, historial JSON",
   interactions.interactionExport, RO, interactions.exportInteractions));
+
+TOOLS.push(
+  tool("contact_receive",
+    "Save a contact that comes from another app as data (guardar un contacto).\nTakes the contact as that app keeps it (name, e-mails, phones, birthday, city, company, role, notes, in Spanish or English field names). Matches someone already in the book by e-mail, phone or exact name and only fills what is empty; otherwise creates the person. A handle that belongs to someone else is reported in conflicts, never moved.\nSinónimos: pasar contacto a la agenda, guardar este contacto, crear persona desde",
+    contactInput, { idempotentHint: true }, receiveContact),
+  tool("agenda_receive",
+    "Put a task or a deadline from another app in the agenda (apuntar un plazo).\nTakes the task as data (title, due or date, person) or an iCalendar text with one or more events. With a day it becomes a reminder; with a person and a direction (i_owe, owed_to_me), a commitment; without a day, something pending in «Sin asignar». The same uri is not saved twice: a new day moves it.\nSinónimos: pasa este plazo a la agenda, recuérdame esta tarea, importar ics, apunta la fecha",
+    agendaInput, { idempotentHint: true }, receiveAgenda),
+  tool("person_photo_set",
+    "Put a photo on a person's page, or take it off (foto de la persona).\npath is a local JPEG, PNG or WebP file (other formats too when ffmpeg is installed); a smaller copy is kept and the previous photo goes. remove true takes the photo off.\nSinónimos: foto de, ponle cara a, cambia la foto, retrato, avatar",
+    z.object({ person: personRef, path: z.string().max(2000).optional(), remove: z.boolean().default(false) }),
+    { idempotentHint: true, timeoutMs: 60000 },
+    async ({ person: ref, path, remove }) => {
+      const { id } = resolveOrFail(ref);
+      if (remove) return { person_id: id, removed: clearPhoto(id) };
+      if (!path) fail("Falta el archivo de la foto.");
+      return { person_id: id, ...(await setPhotoFromFile(id, path)) };
+    }),
+);
 
 export function findTool(name) {
   return TOOLS.find((t) => t.name === name);

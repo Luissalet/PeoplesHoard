@@ -27,6 +27,7 @@ import { prepareToMeet } from "./prepare.js";
 import { whatsappLastContact, setWhatsappLastContact } from "./whatsapp.js";
 import * as contexts from "./contexts.js";
 import * as knowledge from "./mopple-shadow.js";
+import * as photos from "./photos.js";
 
 // Express 4 does not catch a rejected promise: hand it to the error handler.
 const asyncRoute = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
@@ -47,6 +48,7 @@ const exportSchema = z.object({
   commitments: z.array(z.record(z.string(), z.any())).optional(),
   gift_ideas: z.array(z.record(z.string(), z.any())).optional(),
   person_dates: z.array(z.record(z.string(), z.any())).optional(),
+  photos: z.record(z.string(), z.string()).optional(),
   contexts: z.object({
     contexts: z.array(z.record(z.string(), z.any())).optional(),
     items: z.array(z.record(z.string(), z.any())).optional(),
@@ -107,6 +109,16 @@ export function installRoutes(app, { version, dataDirConfigured }) {
     return out ? res.json(out) : notFound(res);
   }));
   app.post("/api/people", (req, res) => res.status(201).json(people.createPerson(req.body || {})));
+  app.get("/api/people/:id/photo", (req, res) => {
+    const photo = photos.photoFile(req.params.id);
+    if (!photo) return res.status(404).json({ error: "Sin foto.", code: "not_found" });
+    res.set("Cache-Control", "private, max-age=31536000").type(photo.type).sendFile(photo.path, { dotfiles: "allow", cacheControl: false });
+  });
+  app.put("/api/people/:id/photo", (req, res) => {
+    photos.setPhotoFromData(req.params.id, (req.body || {}).data);
+    res.json(people.getPerson(req.params.id));
+  });
+  app.delete("/api/people/:id/photo", (req, res) => res.json({ ok: photos.clearPhoto(req.params.id) }));
   app.patch("/api/people/:id", (req, res) => {
     const out = people.updatePerson(req.params.id, req.body || {});
     return out ? res.json(out) : notFound(res);
@@ -372,6 +384,7 @@ export function installRoutes(app, { version, dataDirConfigured }) {
       gift_ideas: gifts.listGifts({ status: "all", limit: 1000 }),
       person_dates: ids.flatMap((id) => personDates.listPersonDates(id)),
       contexts: contexts.exportContexts(),
+      photos: Object.fromEntries(all.filter((p) => p.photo).map((p) => [p.id, photos.photoData(p.id)]).filter(([, v]) => v)),
     });
   });
 
@@ -397,6 +410,7 @@ export function installRoutes(app, { version, dataDirConfigured }) {
         archived: !!p.archived,
       });
       idMap.set(p.id, created.id);
+      if (data.photos?.[p.id]) { try { photos.setPhotoFromData(created.id, data.photos[p.id]); } catch { /* the person comes back without it */ } }
       importedPeople++;
     }
     for (const a of data.aliases) {
