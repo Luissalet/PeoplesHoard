@@ -32,7 +32,7 @@ export function Contacto({ person, reload, notify }) {
       {person.aliases.map((a) => (
         <div key={a.id} className="h-dato par" data-ref={`alias-${a.id}`} data-proposal-path={`aliases/${a.id}`}><span>{ALIAS_KINDS[a.kind] || a.kind}</span>
           <span className="fila"><Valor value={a.value} label={ALIAS_KINDS[a.kind]} max={200} onSave={async (value) => { const ok = await run(() => api.aliases.update(a.id, { value })); if (ok) reload(); return ok; }} />
-            <button type="button" className="h-btn h-btn-0 h-btn-s h-btn-i quita" onClick={() => remove(a)} aria-label={`Borrar ${a.value}`} title={L("Borrar", "Delete")}><Ic n="cerrar" /></button></span></div>
+            <button type="button" className="h-btn h-btn-0 h-btn-s h-btn-i quita" onClick={() => remove(a)} aria-label={L(`Borrar ${a.value}`, `Delete ${a.value}`)} title={L("Borrar", "Delete")}><Ic n="cerrar" /></button></span></div>
       ))}
       {!person.aliases.length && !form && <p className="vac">{L("Con un correo o un teléfono, sus mensajes se reconocen solos", "With an e-mail or a phone, their messages are recognised")}</p>}
       {form && <form className="mini-f" onSubmit={add}>
@@ -57,7 +57,7 @@ export function Datos({ person, reload, notify }) {
         <div key={f.id} className="h-dato par" data-ref={`fact-${f.id}`} data-hoard-title={f.key} data-proposal-path={`facts/${f.id}`}>
           <span title={times.get(f.key.toLowerCase()) > 1 ? L("Hay varios con este nombre: comprueba cuál vale", "There are several: check which one holds") : undefined}>{f.key}{times.get(f.key.toLowerCase()) > 1 && <b className="aqui"> ?</b>}</span>
           <span className="fila"><Valor value={f.value} label={f.key} max={2000} onSave={async (value) => { const ok = await run(() => api.facts.update(f.id, { value })); if (ok) reload(); return ok; }} />
-            <button type="button" className="h-btn h-btn-0 h-btn-s h-btn-i quita" onClick={() => remove(f)} aria-label={`Borrar ${f.key}`} title={L("Borrar", "Delete")}><Ic n="cerrar" /></button></span></div>
+            <button type="button" className="h-btn h-btn-0 h-btn-s h-btn-i quita" onClick={() => remove(f)} aria-label={L(`Borrar ${f.key}`, `Delete ${f.key}`)} title={L("Borrar", "Delete")}><Ic n="cerrar" /></button></span></div>
       ))}
       {!person.facts.length && !form && <p className="vac">{L("Trabajo, hijos, alergias, gustos", "Work, children, allergies, likes")}</p>}
       {form && <form className="mini-f" onSubmit={add}>
@@ -130,10 +130,10 @@ export function Recordatorios({ person, reload, notify }) {
   const open = person.reminders.filter((r) => !r.done), done = person.reminders.filter((r) => r.done);
   const row = (r) => (
     <li key={r.id} className="h-linea" data-ref={`reminder-${r.id}`} data-hoard-title={r.text} data-hoard-thing={`hoard://people/reminder/${r.id}`} data-hoard-type="deadline" tabIndex={0} data-proposal-path={`reminders/${r.id}`}>
-      <input type="checkbox" className="h-cas" checked={r.done} onChange={() => toggle(r)} aria-label={`Marcar «${r.text}» como ${r.done ? "pendiente" : "hecho"}`} />
+      <input type="checkbox" className="h-cas" checked={r.done} onChange={() => toggle(r)} aria-label={L(`Marcar «${r.text}» como ${r.done ? "pendiente" : "hecho"}`, `Mark “${r.text}” as ${r.done ? "pending" : "done"}`)} />
       <span className="crece"><FamilyLinks as="span" className={`wrap-anywhere ${r.done ? "t3 line-through" : ""}`} text={r.text} off={!!person.archived} />
         <span className="block t3 f1">{dateLabel(r.due)}{REPEAT[r.kind] && r.kind !== "custom" ? `, ${L(...REPEAT[r.kind]).toLowerCase()}` : ""}</span></span>
-      <button type="button" className="h-btn h-btn-0 h-btn-s h-btn-i quita" onClick={() => remove(r)} aria-label={`Borrar «${r.text}»`} title={L("Borrar", "Delete")}><Ic n="cerrar" /></button>
+      <button type="button" className="h-btn h-btn-0 h-btn-s h-btn-i quita" onClick={() => remove(r)} aria-label={L(`Borrar «${r.text}»`, `Delete “${r.text}”`)} title={L("Borrar", "Delete")}><Ic n="cerrar" /></button>
     </li>
   );
   return (

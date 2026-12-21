@@ -30,10 +30,10 @@ export default function DuplicatePeople({ visible }) {
     <p className="t3 mt-2">Coincidencias orientativas por nombre, correo, teléfono y cumpleaños. Busca en toda la libreta, sin aplicar la búsqueda ni el círculo de Personas.</p>
     <form className="mt-4" onSubmit={(event) => { event.preventDefault(); search(filters); }} onChange={clear}>
       <fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
-        <Field label="Similitud mínima"><select className="h-sel" value={minScore} onChange={(event) => setMinScore(event.target.value)}>
+        <Field label={L("Similitud mínima", "Minimum likeness")}><select className="h-sel" value={minScore} onChange={(event) => setMinScore(event.target.value)}>
           <option value="0.5">50 %</option><option value="0.7">70 %</option><option value="0.85">85 %</option><option value="1">100 %</option>
         </select></Field>
-        <Field label="Máximo de parejas"><input className="h-campo" type="number" min={1} max={100} step={1} required value={limit} onChange={(event) => setLimit(event.target.value)} /></Field>
+        <Field label={L("Máximo de parejas", "Maximum pairs")}><input className="h-campo" type="number" min={1} max={100} step={1} required value={limit} onChange={(event) => setLimit(event.target.value)} /></Field>
         <label className="flex items-center gap-2 py-2"><input type="checkbox" className="h-cas" checked={archived} onChange={(event) => setArchived(event.target.checked)} />Incluir archivados</label>
         <button className="h-btn h-btn-1" type="submit">{busy ? "Buscando…" : "Buscar coincidencias"}</button>
       </fieldset>

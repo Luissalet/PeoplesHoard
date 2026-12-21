@@ -30,7 +30,7 @@ function EditCommitment({ c, onClose, onSaved, notify }) {
   };
   return (
     <Dialogo title={L("Editar el compromiso", "Edit the commitment")} onClose={onClose}>
-      <form className="form" onSubmit={save} aria-label="Editar compromiso">
+      <form className="form" onSubmit={save} aria-label={L("Editar compromiso", "Edit commitment")}>
         <label className="h-dato"><span>{L("Qué", "What")}</span><textarea className="h-campo" rows={2} value={form.text} onChange={set("text")} maxLength={2000} required /></label>
         <label className="h-dato"><span>{L("Quién debe", "Who owes")}</span><select className="h-sel" value={form.direction} onChange={set("direction")}><option value="i_owe">{L("Yo", "Me")}</option><option value="owed_to_me">{L("La otra persona", "The other person")}</option></select></label>
         <label className="h-dato"><span>{L("Persona", "Person")}</span><select className="h-sel" value={form.person_id} onChange={set("person_id")}><option value="">{!c.person_id && c.person_name ? `Sin enlazar («${c.person_name}»)` : L("Sin persona", "Nobody")}</option>{everyone.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
@@ -51,9 +51,13 @@ export function CommitmentItem({ c, showPerson = true, showSide = showPerson, on
   const settle = async (status, text) => { if (await run(() => api.commitments.update(c.id, { status }))) { notify({ kind: "ok", text, undo: () => api.commitments.update(c.id, { status: c.status }).then(onChange) }); onChange(); } };
   const remove = async () => { if (await run(() => api.commitments.remove(c.id))) { notify({ kind: "ok", text: L("Borrado", "Deleted"), undo: () => api.commitments.add({ direction: c.direction, text: c.text, person_id: c.person_id, due: c.due || undefined, due_text: c.due_text || "" }).then(onChange) }); onChange(); } };
   const quote = c.source.quote;
+  // Something dropped on a promise is what fulfils it: the mail opens with it in place.
+  const [over, setOver] = useState(false);
+  const takes = open && c.person_name ? { "data-hoard-own-drop": "", onDragOver: (e) => { if (e.dataTransfer.types.includes("application/x-hoard-thing")) { e.preventDefault(); setOver(true); } }, onDragLeave: () => setOver(false),
+    onDrop: (e) => { setOver(false); const [thing] = window.hoardGestures?.dragData?.(e) || []; if (thing && !String(thing.uri).startsWith("hoard://people/")) { e.preventDefault(); setDelivering(thing); } } } : {};
   return (
-    <li className="h-linea comp" data-ref={`commitment-${c.id}`} data-hoard-title={c.text} data-hoard-thing={`hoard://people/commitment/${c.id}`} data-hoard-type="task" tabIndex={0} data-status={c.status} data-testid="commitment">
-      <input type="checkbox" className="h-cas" checked={c.status === "done"} disabled={busy} onChange={() => settle(open ? "done" : "open", open ? L("Cumplido", "Fulfilled") : L("Reabierto", "Reopened"))} aria-label={`Marcar «${c.text}» como ${open ? "cumplido" : "pendiente"}`} />
+    <li {...takes} className={`h-linea comp ${over ? "recibe" : ""}`} data-ref={`commitment-${c.id}`} data-hoard-title={c.text} data-hoard-thing={`hoard://people/commitment/${c.id}`} data-hoard-type="task" tabIndex={0} data-status={c.status} data-testid="commitment">
+      <input type="checkbox" className="h-cas" checked={c.status === "done"} disabled={busy} onChange={() => settle(open ? "done" : "open", open ? L("Cumplido", "Fulfilled") : L("Reabierto", "Reopened"))} aria-label={open ? L(`Marcar «${c.text}» como cumplido`, `Mark “${c.text}” as fulfilled`) : L(`Marcar «${c.text}» como pendiente`, `Mark “${c.text}” as pending`)} />
       <span className="crece">
         <span className={open ? "" : "t3 line-through"}>{c.text}</span>
         <span className="block t3 f1">
@@ -69,7 +73,7 @@ export function CommitmentItem({ c, showPerson = true, showSide = showPerson, on
           : [{ label: L("Reabrir", "Reopen"), onSelect: () => settle("open", L("Reabierto", "Reopened")) }]),
         { label: L("Borrar", "Delete"), danger: true, onSelect: remove }]} />
       {editing && <EditCommitment c={c} notify={notify} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); onChange(); }} />}
-      {delivering && <Deliver c={c} email={email} notify={notify} onClose={() => setDelivering(false)} onDone={() => { setDelivering(false); onChange(); }} />}
+      {delivering && <Deliver thing={delivering === true ? undefined : delivering} c={c} email={email} notify={notify} onClose={() => setDelivering(false)} onDone={() => { setDelivering(false); onChange(); }} />}
       {withThing && <ElegirCosa title={mine ? L("Con qué lo has cumplido", "What fulfilled it") : L("Qué te ha dado", "What they gave you")} onClose={() => setWithThing(false)}
         onPick={async (t) => { setWithThing(false); if (await run(() => api.commitments.settle(c.id, { uri: t.uri, title: t.title || "", type: t.type || "" }), L("Cumplido", "Fulfilled"))) onChange(); }} />}
     </li>
@@ -99,7 +103,7 @@ export function CommitmentForm({ person = null, people = [], onAdded, notify, di
     if (await run(() => api.commitments.add(body), L("Apuntado", "Noted"))) { setForm({ ...blank, direction: form.direction }); onAdded(); }
   };
   return (
-    <form onSubmit={submit} className="apunta comp-f" aria-label="Nuevo compromiso">
+    <form onSubmit={submit} className="apunta comp-f" aria-label={L("Nuevo compromiso", "New commitment")}>
       <select className="h-sel" value={form.direction} onChange={set("direction")} aria-label={L("Quién debe", "Who owes")}><option value="i_owe">{person ? L("Le debo", "I owe") : L("Debo", "I owe")}</option><option value="owed_to_me">{person ? L("Me debe", "They owe") : L("Me deben", "Owed to me")}</option></select>
       <input className="h-campo" value={form.text} onChange={set("text")} placeholder={L("Qué se ha prometido", "What was promised")} aria-label={L("Qué se ha prometido", "What was promised")} maxLength={2000} required />
       {!person && <select className="h-sel" value={form.person_id} onChange={set("person_id")} aria-label={L("Persona", "Person")}><option value="">{L("Con quién", "With whom")}</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
@@ -169,10 +173,10 @@ export function ReviewCard({ item, people, onChange, notify }) {
         {proposal.source.quote && <blockquote className="cita f1 mt-1">«{proposal.source.quote}»</blockquote>}
       </div>
       <div className="fila-w">
-        <select className="h-sel" style={{ width: 128 }} value={direction} onChange={(e) => setDirection(e.target.value)} aria-label="Quién debe"><option value="">¿Quién debe?</option><option value="i_owe">Le debo</option><option value="owed_to_me">Me debe</option></select>
+        <select className="h-sel" style={{ width: 128 }} value={direction} onChange={(e) => setDirection(e.target.value)} aria-label={L("Quién debe", "Who owes")}><option value="">¿Quién debe?</option><option value="i_owe">Le debo</option><option value="owed_to_me">Me debe</option></select>
         {item.candidates.map((p) => <button key={p.id} type="button" className="h-btn" disabled={busy} onClick={() => settle({ action: "accept", person_id: p.id }, "Apuntado")}>Es {p.name}</button>)}
         {proposal.person_name_raw && !item.candidates.length && <button type="button" className="h-btn" disabled={busy} onClick={() => settle({ action: "accept", create_person: true }, "Persona creada y compromiso apuntado")}>Crear a {proposal.person_name_raw}</button>}
-        <select className="h-sel" style={{ width: 150 }} value="" onChange={(e) => { if (e.target.value) settle({ action: "accept", person_id: e.target.value }, "Apuntado"); }} aria-label="Elegir otra persona"><option value="">Otra persona</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+        <select className="h-sel" style={{ width: 150 }} value="" onChange={(e) => { if (e.target.value) settle({ action: "accept", person_id: e.target.value }, "Apuntado"); }} aria-label={L("Elegir otra persona", "Choose another person")}><option value="">Otra persona</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
         <button type="button" className="h-btn h-btn-0" disabled={busy} onClick={() => settle({ action: "accept", no_person: true }, "Apuntado sin persona")}>Sin persona</button>
         <button type="button" className="h-btn h-btn-0" disabled={busy} onClick={() => settle({ action: "discard" }, "Descartado")}>Descartar</button>
       </div>

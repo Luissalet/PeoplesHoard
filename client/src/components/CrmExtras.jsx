@@ -28,11 +28,11 @@ export function Fechas({ person, reload, notify }) {
         return (
           <div key={d.id} className="h-dato par" data-testid="person-date" data-ref={`person-date-${d.id}`} data-hoard-title={d.label} data-proposal-path={`dates/${d.id}`}><span className="corta" title={d.label}>{d.label}</span>
             <span className="fila"><span className="crece">{birthdayLabel(d.date)}{soon !== null && soon <= 30 && <small className="aqui"> {soon === 0 ? L("hoy", "today") : L(`en ${soon} días`, `in ${soon} days`)}</small>}</span>
-              <button type="button" className="h-btn h-btn-0 h-btn-s h-btn-i quita" onClick={() => remove(d)} disabled={busy} aria-label={`Borrar ${d.label}`} title={L("Borrar", "Delete")}><Ic n="cerrar" /></button></span></div>
+              <button type="button" className="h-btn h-btn-0 h-btn-s h-btn-i quita" onClick={() => remove(d)} disabled={busy} aria-label={L(`Borrar ${d.label}`, `Delete ${d.label}`)} title={L("Borrar", "Delete")}><Ic n="cerrar" /></button></span></div>
         );
       })}
       {!dates.length && !form && <p className="vac">{L("Aniversarios, santos, un estreno", "Anniversaries, name days, a premiere")}</p>}
-      {form && <form className="mini-f ancha" onSubmit={add} aria-label="Nueva fecha señalada">
+      {form && <form className="mini-f ancha" onSubmit={add} aria-label={L("Nueva fecha señalada", "New special date")}>
         <input className="h-campo" value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} placeholder={L("Aniversario de boda", "Wedding anniversary")} maxLength={120} required autoFocus aria-label={L("Qué fecha es", "What date it is")} />
         <input type="date" className="h-campo" value={form.day} onChange={(e) => setForm({ ...form, day: e.target.value })} required aria-label={L("Día", "Day")} />
         <span className="fila-w"><label className="fila"><input type="checkbox" className="h-cas" checked={form.yearly || form.noYear} disabled={form.noYear} onChange={(e) => setForm({ ...form, yearly: e.target.checked })} />{L("Cada año", "Every year")}</label>
@@ -89,7 +89,7 @@ export function VcardImport({ notify, onDone }) {
   const changes = (item) => [...Object.keys(item.fill).map((k) => ({ birthday: "cumpleaños", nickname: "apodo", location: "ubicación", circles: "círculos" }[k] || k)), ...item.aliases.map((a) => a.value), ...item.facts.map((f) => f.key), ...(item.anniversary ? ["aniversario"] : [])];
   return (
     <div data-testid="vcard-import">
-      <input type="file" className="archivo" accept=".vcf,text/vcard,text/x-vcard" aria-label="Archivo vCard" onChange={(e) => choose(e.target.files[0])} disabled={busy} />
+      <input type="file" className="archivo" accept=".vcf,text/vcard,text/x-vcard" aria-label={L("Archivo vCard", "vCard file")} onChange={(e) => choose(e.target.files[0])} disabled={busy} />
       {preview && <>
         <p className="mt-3" role="status">{preview.create} {preview.create === 1 ? "persona nueva" : "personas nuevas"}, {preview.update} por completar, {preview.unchanged} sin cambios{preview.conflicts ? `, ${preview.conflicts} datos que ya son de otra persona` : ""}</p>
         <div className="previa"><table className="h-tabla"><tbody>

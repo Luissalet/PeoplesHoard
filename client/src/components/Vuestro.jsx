@@ -77,12 +77,13 @@ export function Vuestro({ person, notify }) {
 const FORMATS = [["", "Como está", "As it is"], ["document/pdf", "PDF", "PDF"], ["document/docx", "Word", "Word"], ["image/png", "Imagen", "Image"], ["table/xlsx", "Hoja de cálculo", "Spreadsheet"], ["audio/mp3", "Audio", "Audio"], ["mesh/stl", "STL", "STL"]];
 
 /** Fulfil a promise (or ask for one) by mail: choose the thing, how they want it, read the words, leave it as a draft or send it. */
-export function Entregar({ commitment, email, notify, onClose, onDone }) {
+export function Entregar({ commitment, email, thing: given, notify, onClose, onDone }) {
   const mine = commitment.direction === "i_owe";
   const first = (commitment.person_name || "").trim().split(/\s+/)[0];
   const hello = first ? `Hola, ${first}:` : "Hola:";
   const [thing, setThing] = useState(null);
   const [choosing, setChoosing] = useState(false);
+  useEffect(() => { if (given) pick(given); }, []);
   const [form, setForm] = useState({ to: email || "", subject: commitment.text, format: "", done: mine, message: mine ? `${hello}\n\nAquí tienes lo que te dije.\n\nUn abrazo` : `${hello}\n\n¿Cómo vas con esto? «${commitment.text}»\n\nGracias.` });
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState("");

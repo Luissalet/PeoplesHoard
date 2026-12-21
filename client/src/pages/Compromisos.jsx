@@ -41,7 +41,7 @@ function Traer({ onDone, onClose, notify }) {
   };
   return (
     <Dialogo wide title={L("Sacar compromisos", "Find commitments")} onClose={onClose}>
-      <div className="h-seg mb-3" role="group" aria-label="De dónde"><button type="button" aria-pressed={from === "text"} onClick={() => setFrom("text")}>{L("De un texto", "From a text")}</button><button type="button" aria-pressed={from === "minutes"} onClick={() => setFrom("minutes")}>{L("De una reunión", "From a meeting")}</button></div>
+      <div className="h-seg mb-3" role="group" aria-label={L("De dónde", "Where from")}><button type="button" aria-pressed={from === "text"} onClick={() => setFrom("text")}>{L("De un texto", "From a text")}</button><button type="button" aria-pressed={from === "minutes"} onClick={() => setFrom("minutes")}>{L("De una reunión", "From a meeting")}</button></div>
       <form className="form" onSubmit={(e) => { e.preventDefault(); (from === "text" ? extract : ingest)(); }}>
         {from === "text" ? <>
           <textarea className="h-campo" rows={8} value={form.text} onChange={set("text")} placeholder={L("Pega un correo o una conversación", "Paste a mail or a conversation")} aria-label={L("Texto", "Text")} required minLength={12} autoFocus />

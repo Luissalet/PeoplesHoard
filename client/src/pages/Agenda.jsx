@@ -68,7 +68,7 @@ function Milestone({ item, busy, onUpdate, onRemind, dated = false }) {
   const status = item.delivery?.status, planned = item.state === "planned";
   return (
     <li className="h-linea" data-ref={`reminder-${item.id}`} data-hoard-title={item.caption} data-hoard-thing={uriOf({ ...item.origin, ...delivered })}>
-      <input type="checkbox" className="h-cas" checked={item.state === "done"} disabled={busy} onChange={() => onUpdate(item.id, { milestone_state: item.state === "done" ? "planned" : "done" })} aria-label={`Marcar «${item.caption}»`} />
+      <input type="checkbox" className="h-cas" checked={item.state === "done"} disabled={busy} onChange={() => onUpdate(item.id, { milestone_state: item.state === "done" ? "planned" : "done" })} aria-label={L(`Marcar «${item.caption}»`, `Mark “${item.caption}”`)} />
       <span className="crece wrap-anywhere">
         <span className={item.state === "cancelled" ? "t3 line-through" : ""}>{item.caption}</span>
         <span className="block t3 f1"><time dateTime={item.start}>{dated ? `${dateLabel(localValue(item.start).slice(0, 10))}, ` : ""}{hour(item.start)}</time>{item.end && <> a <time dateTime={item.end}>{hour(item.end)}</time></>}{item.person && <>, {item.direction === "owed_to_me" ? "se encarga" : "para"} {item.person}</>}{!planned && `, ${STATES[item.state].toLowerCase()}`}</span>
@@ -102,8 +102,8 @@ function Archive({ items, ...rest }) {
   });
   return (
     <Section title={L("Citas de otras apps", "Appointments of other apps")} aside={<>
-      <input type="search" className="h-campo" style={{ width: 180 }} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={L("Buscar cita", "Search")} aria-label="Buscar entre las citas de otras apps" />
-      <select className="h-sel" style={{ width: 130 }} value={state} onChange={(e) => setState(e.target.value)} aria-label="Estado de la cita"><option value="all">Todas</option><option value="planned">Previstas</option><option value="done">Hechas</option><option value="cancelled">Canceladas</option><option value="unsent">Sin confirmar</option></select></>}>
+      <input type="search" className="h-campo" style={{ width: 180 }} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={L("Buscar cita", "Search")} aria-label={L("Buscar entre las citas de otras apps", "Search the appointments of other apps")} />
+      <select className="h-sel" style={{ width: 130 }} value={state} onChange={(e) => setState(e.target.value)} aria-label={L("Estado de la cita", "Appointment state")}><option value="all">Todas</option><option value="planned">Previstas</option><option value="done">Hechas</option><option value="cancelled">Canceladas</option><option value="unsent">Sin confirmar</option></select></>}>
       {shown.length ? <ul>{shown.map((item) => <Milestone key={item.id} item={item} dated {...rest} />)}</ul> : <p className="vac">{L("Ninguna con ese filtro", "None with that filter")}</p>}
     </Section>
   );
@@ -168,20 +168,20 @@ export default function Agenda() {
     const thing = { "data-hoard-thing": e.uri, "data-hoard-title": e.title || e.reminder?.text || e.commitment?.text || e.plan?.text, tabIndex: 0 };
     if (e.reminder) { const r = e.reminder; return (
       <li key={e.key} className="h-linea" {...thing}>
-        <input type="checkbox" className="h-cas" checked={false} disabled={busy} onChange={() => complete(r)} aria-label={`Marcar «${r.text}» como hecho`} />
+        <input type="checkbox" className="h-cas" checked={false} disabled={busy} onChange={() => complete(r)} aria-label={L(`Marcar «${r.text}» como hecho`, `Mark “${r.text}” as done`)} />
         <span className="crece"><FamilyLinks as="span" className="wrap-anywhere" text={r.text} /><span className="block t3 f1">{late(e)}{late(e) && (r.person_name || REPEAT[r.kind]) ? ", " : ""}{r.person_name && <a className="enl" href={`#/personas/${r.person_id}`}>{r.person_name}</a>}{REPEAT[r.kind] && `${r.person_name ? ", " : ""}${REPEAT[r.kind]}`}{r.origin?.uri && <FamilyLinks as="span" text={` ${uriOf(r.origin)}`} />}</span></span>
         <Menu className="h-btn h-btn-0 h-btn-s h-btn-i quita" label={L("Opciones", "Options")} items={[{ label: L("Editar", "Edit"), onSelect: () => setForm({ item: r }) }, ...(REPEAT[r.kind] ? [{ label: L("Dejar de repetir", "Stop repeating"), onSelect: () => update(r.id, { kind: "custom" }) }] : []),
           { label: L("Borrar", "Delete"), danger: true, onSelect: () => act(() => api.reminders.remove(r.id), L("Borrado", "Deleted"), () => api.reminders.addGeneral({ person_id: r.person_id, due: r.due, text: r.text, kind: r.kind })) }]} />
       </li>); }
     if (e.commitment) { const c = e.commitment; return (
       <li key={e.key} className="h-linea" {...thing} data-testid="agenda-commitment">
-        <input type="checkbox" className="h-cas" checked={false} disabled={busy} onChange={() => act(() => api.commitments.update(c.id, { status: "done" }), L("Cumplido", "Fulfilled"), () => api.commitments.update(c.id, { status: "open" }))} aria-label={`Marcar «${c.text}» como cumplido`} />
+        <input type="checkbox" className="h-cas" checked={false} disabled={busy} onChange={() => act(() => api.commitments.update(c.id, { status: "done" }), L("Cumplido", "Fulfilled"), () => api.commitments.update(c.id, { status: "open" }))} aria-label={L(`Marcar «${c.text}» como cumplido`, `Mark “${c.text}” as fulfilled`)} />
         <span className="crece">{c.text}<span className="block t3 f1">{late(e)}{late(e) && ", "}{c.direction === "i_owe" ? L("se lo debes a", "you owe it to") : L("te lo debe", "owed by")} {c.person_id ? <a className="enl" href={`#/personas/${c.person_id}`}>{c.person_name}</a> : c.person_name || L("alguien", "someone")}</span></span>
         <a className="h-btn h-btn-0 h-btn-s quita" href={`#/abrir/commitment/${c.id}`}>{L("Ver", "View")}</a>
       </li>); }
     if (e.plan) { const p = e.plan; return (
       <li key={e.key} className="h-linea" {...thing}>
-        <input type="checkbox" className="h-cas" checked={false} disabled={busy} onChange={() => act(() => api.contexts.updateItem(p.id, { status: "done" }), L("Hecho", "Done"), () => api.contexts.updateItem(p.id, { status: "open" }))} aria-label={`Marcar «${p.text}» como hecho`} />
+        <input type="checkbox" className="h-cas" checked={false} disabled={busy} onChange={() => act(() => api.contexts.updateItem(p.id, { status: "done" }), L("Hecho", "Done"), () => api.contexts.updateItem(p.id, { status: "open" }))} aria-label={L(`Marcar «${p.text}» como hecho`, `Mark “${p.text}” as done`)} />
         <span className="crece">{p.text}<span className="block t3 f1">{late(e)}{late(e) && ", "}<a className="enl" href={`#/contextos/${p.context_id}`}>{p.context_name}</a></span></span>
       </li>); }
     return <li key={e.key} className="h-linea" {...thing}><Ic n={e.icon} /><span className="crece"><a className="enl" href={e.href}>{e.title}</a> <span className="t3">{e.detail}</span></span></li>;

@@ -76,7 +76,7 @@ function GeneralReminder({ id }) {
     if (result) setReminder(result);
   };
   return (
-    <Page title="Recordatorio"
+    <Page title={L("Recordatorio", "Reminder")}
       actions={<a href="#/agenda" className="h-btn">Volver a la agenda</a>}>
       <section className="sec" data-ref={`reminder-${id}`} data-hoard-title={reminder.text}>
         <p className="t3">{dateLabel(reminder.due)}</p>
@@ -198,7 +198,7 @@ export default function App() {
             {PAGES.map((p) => (
               <a key={p.path} href={`#/${p.path}`} className="h-fila" aria-current={p.path === section ? "true" : undefined}>
                 <Ic n={p.icon} /><span className="h-crece">{L(...p.label)}</span>
-                {p.path === "compromisos" && pending > 0 && <small className="aqui" data-testid="nav-badge" title={`${state.commitments.overdue} vencidos, ${state.commitments.pending_review} por revisar`}>{pending}</small>}
+                {p.path === "compromisos" && pending > 0 && <small className="aqui" data-testid="nav-badge" title={L(`${state.commitments.overdue} vencidos, ${state.commitments.pending_review} por revisar`, `${state.commitments.overdue} overdue, ${state.commitments.pending_review} to review`)}>{pending}</small>}
               </a>
             ))}
           </nav>

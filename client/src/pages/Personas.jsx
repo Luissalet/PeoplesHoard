@@ -58,7 +58,7 @@ function Row({ person, on, onOpen, picking, picked, onPick, restore }) {
     {open > 0 && <small className={person.open.overdue ? "mal" : ""} title={`${person.open.i_owe} ${L("le debes", "you owe")}, ${person.open.owed_to_me} ${L("te debe", "they owe")}`}>{open} {L(open === 1 ? "pendiente" : "pendientes", "open")}</small>}
     <small className={`hace ${late ? "mal" : ""}`} title={late ? L(`Querías hablar cada ${person.contact_every_days} días`, `You wanted to talk every ${person.contact_every_days} days`) : L("Desde el último contacto", "Since the last contact")}>{since(person.days_since_contact)}</small>
   </>;
-  if (picking) return <label className="h-fila persona"><input type="checkbox" className="h-cas" checked={picked} onChange={onPick} aria-label={`Seleccionar a ${person.name}`} />{inner}</label>;
+  if (picking) return <label className="h-fila persona"><input type="checkbox" className="h-cas" checked={picked} onChange={onPick} aria-label={L(`Seleccionar a ${person.name}`, `Select ${person.name}`)} />{inner}</label>;
   return (
     <a href={`#/personas/${person.id}`} className="h-fila persona" aria-current={on ? "true" : undefined} tabIndex={on ? 0 : -1} data-person={person.id} data-hoard-thing={`hoard://people/person/${person.id}`} data-hoard-type="contact" data-hoard-title={person.name}
       onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); onOpen(person.id); }}>
