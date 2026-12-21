@@ -8,19 +8,27 @@ Spanish version: [`README.es.md`](README.es.md).
 
 People's Hoard is a small web app (Express + React) that works as an address book with memory. For each person it keeps circles, nicknames and aliases, a birthday and special dates, free-form facts, a contact timeline, reminders, gift ideas and the commitments between you. It tells you whom you have neglected, what is due and what to say when you meet.
 
-The app works on its own and exposes the same data to an assistant through MCP. The family hub adds mail sync, automatic imports from meeting minutes, model-assisted preparation and extraction, and the daily digest. Faustus can hand over batches of messages for processing. The interface is in Spanish.
+The app works on its own and exposes the same data to an assistant through MCP. The family hub adds mail sync, automatic imports from meeting minutes, model-assisted preparation and extraction, and the daily digest. Faustus can hand over batches of messages for processing. The interface is in Spanish and English, following the browser, with a light and a dark theme.
+
+The list of people stays beside the open card. The card puts what is pending between you first, then what you have talked about and the things you share, with what you know about the person alongside. Agenda, Commitments, Contexts and History have their own screens.
+
 - Open by URI: the manifest declares `x-family.open`, so the hub opens a person (`#/personas/<id>`) or a context (`#/contextos/<id>`), and a commitment, gift idea, alias, fact or context item through `#/abrir/<kind>/<id>`, which asks `GET /api/locate/<kind>/<id>` whose page shows it and opens that page with the item marked (`?marcar=<kind>-<id>`).
 
 ## What it does
 
 **People**
-- Instant search that ignores accents and matches partial names, nicknames and aliases, with circle chips as a filter; cards show circles, "last contact 12 days ago" and a birthday-soon badge.
+- Instant search that ignores accents and matches partial names, nicknames and aliases, with the circles in the sidebar as a filter; each row shows what is pending, the days since the last contact and a birthday that is close.
 - Person page with a conversation brief (facts, up to five recent contacts, open reminders and commitments), an editable header (name, nickname, circles, birthday, location and contact cadence), summary and notes saved on blur, editable facts and aliases (WhatsApp name, e-mail and phone).
 - A photo per person, added from the page, by an assistant or inside an imported vCard. Exported vCards carry it.
 - Special dates per person (such as anniversaries and saints’ days) next to the birthday. Yearly dates can omit the year. One-off dates need it.
 - Gift ideas per person with optional page and budget; a price or stock watcher can be requested from the product-watching app.
 - Archive a person or recover them from their page. **Buscar duplicados** suggests pairs by name similarity or shared e-mail or phone. A matching birthday can raise the score. You can delete a person from their page or merge a pair. A merge combines linked records and fills empty profile fields. It removes duplicate aliases, special dates with the same label and date, and interactions that share a source reference.
 - **Prepárame** offers a written catch-up before seeing someone, with recent conversations, commitments, open reminders, upcoming dates and an opening question. It uses the family model through the hub and falls back to a plain outline.
+
+**Things of yours and deliveries**
+- **Things of yours** gathers on the card what you have in common in any app of the family: what you keep yourself (dragged in, or picked from a search across every app) and what the hub finds with the person's full name or e-mail. Each thing stays in its app, shows with the space bar and opens there.
+- **Hand over** fulfils a commitment with the promised thing: pick it from any app, convert it to the format asked for when needed, write the mail with it attached and leave it in drafts or send it. **Ask** writes to whoever owes you something. What was handed over stays in the history and, if you tick it, closes the commitment.
+- To fulfil one without mail, tie the delivered thing to the commitment.
 
 **Contexts**
 - One living card per person or per group (the house, the team, the people from the course): gift ideas and wishes, plans with a day, pending and promised things, tastes and places, each with an optional page, budget and day.
@@ -31,7 +39,7 @@ The app works on its own and exposes the same data to an assistant through MCP. 
 
 **Contact history**
 - A timeline per person with channel, summary and optional date and time. You can delete entries from the timeline or edit them through the REST API. Adding an older conversation does not move the last-contact date backwards.
-- **Consultar historial** searches all recorded interactions by accent-insensitive text, person, channel and date range, with an option to include archived people and an exact count. **Descargar historial** exports every match as JSON or CSV. See [`docs/interaction-history.md`](docs/interaction-history.md) and [`docs/history-export.md`](docs/history-export.md).
+- **History** searches all recorded interactions by accent-insensitive text, person, channel and date range, with an option to include archived people and an exact count. **Descargar historial** exports every match as JSON or CSV. See [`docs/interaction-history.md`](docs/interaction-history.md) and [`docs/history-export.md`](docs/history-export.md).
 
 **Commitments**
 - Who promised what to whom and by when, in both directions (`i_owe`, `owed_to_me`), with status (open, done, dropped) and source. Filters, a review queue, a balance view of what you owe and are owed per person, and a section on every person page.
@@ -39,10 +47,10 @@ The app works on its own and exposes the same data to an assistant through MCP. 
 - Spoken days ("el viernes", "en dos semanas", "15 de octubre") become dates only when unambiguous; otherwise the words are kept and nothing is guessed.
 
 **Agenda and reminders**
-- Upcoming birthdays (with age when the birth year is known), special dates, due reminders, overdue and upcoming commitments, and contacts past their chosen cadence. **He hablado hoy** records a contact directly from the agenda.
+- Upcoming birthdays (with age when the birth year is known), special dates, due reminders, overdue and upcoming commitments, and contacts past their chosen cadence. **Ya hemos hablado** records a contact directly from the agenda.
 - Cooling contacts are active people without a set cadence, with at least two recorded interactions and no contact for 90 days by default. Change the threshold in **Ajustes**.
 - Reminders with a due date, optionally tied to a person.
-- **Descargar calendario** exports birthdays, special dates, open reminders, dated open commitments and dated plans and pending items from contexts as an `.ics` file.
+- **Descargar .ics** exports birthdays, special dates, open reminders, dated open commitments and dated plans and pending items from contexts as an `.ics` file.
 - Agenda shows the digest notices and can send pending ones to the hub on demand.
 
 **Family agenda**
@@ -105,19 +113,19 @@ For PWA installation in a supported browser, use HTTPS through a private tunnel 
 }
 ```
 
-`faustus-plugin.json` describes the app for Faustus. `GET /api/agent/tools` lists the 55 native tools and their schemas. `POST /api/agent/call` runs them with the app's bearer token. See [`docs/API.md`](docs/API.md) for REST routes.
+`faustus-plugin.json` describes the app for Faustus. `GET /api/agent/tools` lists the 57 native tools and their schemas. `POST /api/agent/call` runs them with the app's bearer token. See [`docs/API.md`](docs/API.md) for REST routes.
 
 | Area | Tools |
 | --- | --- |
 | People | `find_people`, `get_person`, `list_people`, `upsert_person`, `add_alias`, `add_fact`, `find_duplicate_people`, `merge_people`, `delete_person`, `person_date_add`, `person_date_remove` |
 | History | `log_interaction`, `search_interactions`, `export_interactions` |
 | Reminders and agenda | `add_reminder`, `complete_reminder`, `upcoming`, `people_nudges` |
-| Commitments | `commitments_list`, `commitment_add`, `commitment_update`, `commitment_done`, `commitment_drop`, `commitments_review`, `commitments_digest`, `commitments_ingest_minutes`, `commitments_extract_text`, `commitments_from_messages`, `commitments_import_talos` |
+| Commitments | `commitments_list`, `commitment_add`, `commitment_update`, `commitment_done`, `commitment_drop`, `commitments_review`, `commitments_digest`, `commitments_ingest_minutes`, `commitments_extract_text`, `commitments_from_messages`, `commitments_import_talos`, `commitment_deliver` |
 | Preparation | `prepare_person_chat`, `prepare_to_meet`, `people_from_minutes` |
 | Mail and gifts | `contacts_sync_mail`, `gift_idea_add`, `gift_ideas`, `gift_watch` |
 | Contexts | `context_list`, `context_get`, `context_create`, `context_capture`, `context_item_add`, `context_item_update`, `context_item_remove`, `context_upcoming` |
 | vCard | `import_people_vcard`, `export_people_vcard` |
-| From other apps | `contact_receive`, `agenda_receive`, `person_photo_set` |
+| From other apps | `contact_receive`, `agenda_receive`, `person_photo_set`, `person_things` |
 
 Name lookups can return ranked candidates or report ambiguity. The tool instructions tell the assistant to confirm merge and delete with the user before calling the tools.
 
@@ -125,7 +133,8 @@ Name lookups can return ranked candidates or report ambiguity. The tool instruct
 
 - **Copilot**. The Faustus button opens the assistant in a side panel. Faustus keeps the conversation. The app relays it with the current page, filters, person and active editor. After a turn the app refreshes data and preserves typed drafts. Partial person edits send only changed fields.
 - **Hub**. The hub handles events, the daily digest, model requests for preparation and extraction, the mail gateway, meeting minutes and product watchers. The family agenda (`GET /api/family/agenda`) includes birthdays, special dates, open reminders, cadence follow-ups, dated open commitments and dated context plans and pending items. Core address-book features work without the hub.
-- **Materials**. `x-family.materials` declares what the app holds (people, contexts, commitments, gift ideas, reminders and noted items), what it takes and what it gives. `GET /api/family/things` lists them, `/api/family/things/preview` shows their content and `/api/family/material` exports them as vCard, JSON, Markdown or iCalendar. The app takes contacts, tasks, deadlines, calendars, photos, links and products from any other app: `contact_receive` fills the person it matches, `agenda_receive` turns a deadline into a reminder that follows its origin, and a link or a product dropped on a person becomes a gift idea.
+- **Materials**. `x-family.materials` declares what the app holds (people, contexts, commitments, gift ideas, reminders and noted items), what it takes and what it gives. `GET /api/family/things` lists them, `/api/family/things/preview` shows their content and `/api/family/material` exports them as vCard, JSON, Markdown or iCalendar. The app takes contacts, tasks, deadlines, calendars, photos, links and products from any other app: `contact_receive` fills the person it matches, `agenda_receive` turns a deadline into a reminder that follows its origin, a link or a product dropped on a person can become a gift idea, anything dropped on a person is kept in **Things of yours**, and a document, an image or a model dropped on a commitment prepares its delivery.
+- **Gestures**. The space bar shows any person, commitment, context or thing without opening it. Ctrl K searches every app and offers what can be done with what is in front. Things drag between apps and into the shared tray.
 - **Skills**. `faustus-plugin.json` names `personal-crm-follow-ups` and `hoard-meeting-prep`. If the bridge finds local copies alongside the app's token file, it also exposes `skills_list`, `skill_read` and `skill-<slug>` prompts.
 - **Knowledge backend (shadow comparison)**. The setting `knowledge.backend` is `local` (default), `shadow` or `mopple`; set it with `POST /api/settings` and `{ "knowledge": { "backend": "shadow" } }`. `local` changes nothing: `find_people` is answered by this app alone and nothing else runs. In `shadow`, `find_people` still answers from the local address book, and the same query is also sent in the background (one worker, queue of 16, 5 s timeout, never blocking or failing the search) to Mopple's Hoard, restricted to what this app imported (`hoard://people/person/` items, personal sphere). Each comparison is appended as only ids, overlap, counts, timings and a short hash of the query (no query text, names, notes or facts) to `mopple-shadow.jsonl` in the data directory, capped at 2000 lines. `GET /api/health` and `GET /api/settings` report a `knowledge` block (`backend`, `effective`, `comparisons`, `mean_overlap`, `errors`, `last_error`, `mopple_reachable`, `dropped`). `mopple` adds semantic matches to search and `find_people`, using current records and filters and favoring exact names. Local search remains available if central recall fails.
 - **Family addresses**. Person and context cards, commitments, gifts, context items, aliases, facts, interactions, reminders, birthdays and special dates have a `hoard://people/<type>/<id>` address. People focuses the item and highlights it for four seconds, opening any collapsed section that contains it. If the item was deleted, the page offers a link back to its list.
@@ -145,7 +154,7 @@ Name lookups can return ranked candidates or report ambiguity. The tool instruct
 | --- | --- |
 | `server/` | Express API, SQLite access, people, aliases, duplicates, interactions, commitments, mail sync, gifts, contexts, agenda, calendar export, MCP bridge |
 | `server/hoard-commons/`, `server/hoard-link.js` | Vendored shared code of the Hoard family; do not edit here |
-| `client/` | React 19 + Vite + Tailwind v4 (Personas, Persona, Agenda, Compromisos, Contextos, Contexto, Ajustes) |
+| `client/` | React 19 + Vite + Tailwind v4 (Personas, Persona, Agenda, Compromisos, Contextos, Historial, Ajustes) |
 | `docs/` | API reference and history documentation |
 | `scripts/` | `launch.mjs`, `dev.mjs` |
 | `tests/` | `node:test` suites |

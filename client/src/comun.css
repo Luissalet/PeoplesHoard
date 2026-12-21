@@ -65,3 +65,5 @@ dialog.h-dialogo::backdrop{background:var(--hoard-velo)}
   .toasts{bottom:68px}
 }
 @media (min-width:761px){.h-app>.nav-m{display:none}}
+:root{--hoard-copilot-bottom:34px}
+@media (max-width:760px){:root{--hoard-copilot-bottom:calc(64px + env(safe-area-inset-bottom))}}

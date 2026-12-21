@@ -1,6 +1,6 @@
 # Native API and shared assistant
 
-The stdio bridge exposes the same 46 native tools as `GET /api/agent/tools`. To call a native tool over HTTP, send `{ "name": "...", "arguments": {} }` to `POST /api/agent/call` with the app's bearer token. The MCP catalogue can also include optional local skill tools and prompts.
+The stdio bridge exposes the same 57 native tools as `GET /api/agent/tools`. To call a native tool over HTTP, send `{ "name": "...", "arguments": {} }` to `POST /api/agent/call` with the app's bearer token. The MCP catalogue can also include optional local skill tools and prompts.
 
 ## REST routes
 
@@ -17,6 +17,8 @@ The stdio bridge exposes the same 46 native tools as `GET /api/agent/tools`. To 
 | Related across the family | `GET /api/family/related?uri=hoard://people/person/<id>&limit=` (or `?person=<id>`): the question is the stored name and nickname, in the personal sphere; `title`, `text` and `scope` from the page are ignored; an archived person answers `{ok: true, items: [], reason: "private"}` without asking; an unknown person answers 404 `unknown_person`. `GET /api/family/related/open?uri=&locator=` relays the hub's `/api/open`. `GET /api/family/related.js` serves the `<hoard-related>` element. |
 | Open by URI | `GET /api/locate/<kind>/<id>` accepts `commitment`, `gift`, `alias`, `fact`, `context-item`, `interaction`, `reminder`, `person-date` and `birthday` (a person id). Returns `kind`, `id` and the owning `person_id` or `context_id`. Returns 404 for an unknown kind or item. |
 | Commitments | `GET` or `POST /api/commitments`, `GET`, `PATCH` or `DELETE /api/commitments/:id`, `GET /api/commitments/digest`, `GET /api/commitments/review`, `POST /api/commitments/review/:id` |
+| Things in common | `GET` or `POST /api/people/:id/things` (`{ "uri": "hoard://…", "title": "", "type": "", "note": "" }`), `PATCH` or `DELETE /api/person-things/:id`, `GET /api/things/search?q=` (things of the other apps, through the hub) |
+| Hand over a commitment | `GET /api/commitments/:id/deliveries`, `POST /api/commitments/:id/deliver` (`uri`, `format`, `to`, `subject`, `message`, `mode: draft|send`, `done`), `POST /api/commitments/:id/settle` (`{ "uri": "hoard://…" }`) |
 | Import commitments and meetings | `GET` or `POST /api/commitments/sync`, `POST /api/commitments/ingest`, `POST /api/commitments/extract`, `POST /api/commitments/from-messages`, `POST /api/commitments/import-talos`, `POST /api/meetings/from-minutes` |
 | Gifts | `GET /api/gifts`, `POST /api/people/:id/gifts`, `PATCH` or `DELETE /api/gifts/:id`, `POST /api/gifts/:id/watch` |
 | Settings, mail and notices | `GET` or `POST /api/settings`, `GET` or `POST /api/mail-sync`, `GET /api/nudges`, `POST /api/nudges/send` |

@@ -66,8 +66,8 @@ export async function thingsWith(personId, { limit = 40 } = {}) {
 
 /** Search the things of every app, for the picker. */
 export async function searchThings(q, { limit = 30 } = {}) {
-  const { status, data } = await hubRequest(`/api/things?q=${encodeURIComponent(q || "")}&limit=${limit}`, { timeoutMs: 5000 });
-  return { hub: status === 200 ? "ok" : "down", things: (status === 200 ? data?.things || [] : []).filter((t) => t.app !== "people")
+  const { status, data } = await hubRequest(`/api/things?q=${encodeURIComponent(q || "")}&limit=200`, { timeoutMs: 5000 });
+  return { hub: status === 200 ? "ok" : "down", things: (status === 200 ? data?.things || [] : []).filter((t) => t.app !== "people").slice(0, limit)
     .map((t) => ({ uri: t.uri, app: t.app, app_name: t.app_name || t.app, title: t.title, type: t.type, summary: t.summary || "", updated: t.updated || null })) };
 }
 
