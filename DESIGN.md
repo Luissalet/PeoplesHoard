@@ -131,8 +131,6 @@ Una agenda personal de carbón cálido, paneles marrones y acento terracota lumi
 
 La dirección estética vigente se hereda del tema Hoard: títulos de página y marca serif, texto y formularios sans, capas oscuras planas y bordes discretos. Los nombres históricos `paper` y `white` son alias de superficies oscuras; la antigua descripción de papel claro ha quedado sustituida por los tokens actuales.
 
-Alcance de esta actualización (tarea 1303): Historial de contactos en `/#/personas`, contrastado con `client/src/index.css`, su importación de `hoard-theme.css`, `client/index.html` (`data-hoard-app="people"`), `InteractionHistory.jsx`, `ui.jsx` y las capturas existentes de la entrega congelada `44aa0518dfd5ff2cd2ca84ae6431f36d5cd5c31c`. `index.css` mapea los alias y sus reglas finales sin capa prevalecen sobre las clases iniciales y las utilidades. Las cuatro capturas de `D:/LocalAI/research-inbox/people-history-export23/` cubren escritorio (1280×900), móvil desde arriba (390×900) y los estados de resultado/error en viewports inferiores (390×900); estos últimos no son capturas de página completa. Esta actualización no añade capturas ni detector. Las primitivas compartidas se extraen de esa cascada; las descripciones conservadas de otras superficies son contexto de código y documentación previa, sin certificación visual global ni nativa.
-
 **Key Characteristics:**
 
 - Tarjetas de persona en rejilla, no filas de tabla: esto es gente, no líneas de un extracto.
