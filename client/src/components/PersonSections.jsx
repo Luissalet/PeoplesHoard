@@ -28,7 +28,7 @@ export function Contacto({ person, reload, notify }) {
   const add = async (e) => { e.preventDefault(); if (await run(() => api.aliases.add(person.id, form))) { setForm(null); reload(); } };
   const remove = async (a) => { if (await run(() => api.aliases.remove(a.id))) { notify({ kind: "ok", text: L("Borrado", "Deleted"), undo: () => api.aliases.add(person.id, { kind: a.kind, value: a.value }).then(reload) }); reload(); } };
   return (
-    <Section title={L("Contacto", "Contact")} aside={<Abrir on={!!form} label={L("Añadir correo, teléfono o usuario", "Add e-mail, phone or handle")} onClick={() => setForm(form ? null : { kind: "phone", value: "" })} />}>
+    <Section data-proposal-path="aliases" title={L("Contacto", "Contact")} aside={<Abrir on={!!form} label={L("Añadir correo, teléfono o usuario", "Add e-mail, phone or handle")} onClick={() => setForm(form ? null : { kind: "phone", value: "" })} />}>
       {person.aliases.map((a) => (
         <div key={a.id} className="h-dato par" data-ref={`alias-${a.id}`} data-proposal-path={`aliases/${a.id}`}><span>{ALIAS_KINDS[a.kind] || a.kind}</span>
           <span className="fila"><Valor value={a.value} label={ALIAS_KINDS[a.kind]} max={200} onSave={async (value) => { const ok = await run(() => api.aliases.update(a.id, { value })); if (ok) reload(); return ok; }} />
@@ -52,7 +52,7 @@ export function Datos({ person, reload, notify }) {
   const remove = async (f) => { if (await run(() => api.facts.remove(f.id))) { notify({ kind: "ok", text: L("Borrado", "Deleted"), undo: () => api.facts.add(person.id, { key: f.key, value: f.value }).then(reload) }); reload(); } };
   const times = person.facts.reduce((map, f) => map.set(f.key.toLowerCase(), (map.get(f.key.toLowerCase()) || 0) + 1), new Map());
   return (
-    <Section title={L("Datos", "Facts")} aside={<Abrir on={!!form} label={L("Añadir un dato", "Add a fact")} onClick={() => setForm(form ? null : { key: "", value: "" })} />}>
+    <Section data-proposal-path="facts" title={L("Datos", "Facts")} aside={<Abrir on={!!form} label={L("Añadir un dato", "Add a fact")} onClick={() => setForm(form ? null : { key: "", value: "" })} />}>
       {person.facts.map((f) => (
         <div key={f.id} className="h-dato par" data-ref={`fact-${f.id}`} data-hoard-title={f.key} data-proposal-path={`facts/${f.id}`}>
           <span title={times.get(f.key.toLowerCase()) > 1 ? L("Hay varios con este nombre: comprueba cuál vale", "There are several: check which one holds") : undefined}>{f.key}{times.get(f.key.toLowerCase()) > 1 && <b className="aqui"> ?</b>}</span>
@@ -137,7 +137,7 @@ export function Recordatorios({ person, reload, notify }) {
     </li>
   );
   return (
-    <Section title={L("Recordatorios", "Reminders")} aside={<Abrir on={!!form} label={L("Añadir un recordatorio", "Add a reminder")} onClick={() => setForm(form ? null : { due: "", text: "", kind: "custom" })} />}>
+    <Section data-proposal-path="reminders" title={L("Recordatorios", "Reminders")} aside={<Abrir on={!!form} label={L("Añadir un recordatorio", "Add a reminder")} onClick={() => setForm(form ? null : { due: "", text: "", kind: "custom" })} />}>
       {form && <form className="mini-f ancha" onSubmit={add}>
         <input className="h-campo" value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} placeholder={L("Qué recordar", "What to remember")} maxLength={2000} required autoFocus aria-label={L("Qué recordar", "What to remember")} />
         <span className="fila"><input type="date" className="h-campo" value={form.due} onChange={(e) => setForm({ ...form, due: e.target.value })} required aria-label={L("Día", "Day")} />
@@ -181,7 +181,7 @@ export function Regalos({ person, notify }) {
   };
   const open = gifts.filter((g) => g.status === "idea"), closed = gifts.filter((g) => g.status !== "idea");
   const row = (g) => (
-    <li key={g.id} className="h-linea" data-ref={`gift-${g.id}`} data-hoard-title={g.idea} data-hoard-thing={g.ref} data-hoard-type="product" tabIndex={0}>
+    <li key={g.id} className="h-linea" data-ref={`gift-${g.id}`} data-hoard-title={g.idea} data-hoard-thing={g.ref} data-hoard-type="product" tabIndex={0} data-proposal-path={`gifts/${g.id}`}>
       <Ic n="regalo" />
       <span className="crece">{g.url ? <a href={g.url} target="_blank" rel="noreferrer noopener" className="enl wrap-anywhere">{g.idea}</a> : <FamilyLinks as="span" className="wrap-anywhere" text={g.idea} off={!!person.archived} />}
         {(g.budget !== null || g.watched || g.status !== "idea") && <span className="block t3 f1">{[g.budget !== null && L(`hasta ${g.budget} €`, `up to €${g.budget}`), g.watched && L("precio vigilado", "price watched"), g.status === "bought" && L("regalado", "given"), g.status === "dropped" && L("descartado", "dropped")].filter(Boolean).join(", ")}</span>}</span>
@@ -192,7 +192,7 @@ export function Regalos({ person, notify }) {
     </li>
   );
   return (
-    <Section title={L("Ideas de regalo", "Gift ideas")} aside={<Abrir on={!!form} label={L("Añadir una idea de regalo", "Add a gift idea")} onClick={() => setForm(form ? null : { idea: "", url: "", budget: "" })} />}>
+    <Section data-proposal-path="gifts" title={L("Ideas de regalo", "Gift ideas")} aside={<Abrir on={!!form} label={L("Añadir una idea de regalo", "Add a gift idea")} onClick={() => setForm(form ? null : { idea: "", url: "", budget: "" })} />}>
       {form && <form className="mini-f ancha" onSubmit={add}>
         <input className="h-campo" value={form.idea} onChange={(e) => setForm({ ...form, idea: e.target.value })} placeholder={L("Qué le regalarías", "What you would give")} maxLength={300} required autoFocus aria-label={L("Idea", "Idea")} />
         <span className="fila"><input className="h-campo" type="url" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="https://" maxLength={2000} aria-label={L("Página", "Page")} />

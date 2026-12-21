@@ -47,6 +47,7 @@
     },
     "open": [
       {"uri": "hoard://people/person/{id}", "path": "/#/personas/{id}?marcar=person-{id}"},
+      {"uri": "hoard://people/person/{id}", "locator": "proposal:{proposal}", "path": "/#/personas/{id}?propuesta={proposal}"},
       {"uri": "hoard://people/context/{id}", "path": "/#/contextos/{id}?marcar=context-{id}"},
       {"uri": "hoard://people/commitment/{id}", "path": "/#/abrir/commitment/{id}"},
       {"uri": "hoard://people/gift/{id}", "path": "/#/abrir/gift/{id}"},

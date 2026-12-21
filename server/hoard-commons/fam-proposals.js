@@ -29,6 +29,7 @@ export const STORE_FILE = "proposals.db";
 export const AFTER = "@after";
 /** What `apply` receives to take something out. */
 export const MISSING = undefined;
+const DOCUMENT_CHARS = 20_000; // a longer document is read by places
 
 const BLOBS = "proposals";
 const CONTEXT = 48;
@@ -105,6 +106,26 @@ export function walk(doc, parts) {
     else return MISSING;
   }
   return parts.length || !gone(here) ? here : MISSING;
+}
+
+/** A copy of `doc` with `value` at `parts` (MISSING takes it out; a new item goes behind the one with id `after`). For an app
+ * whose `apply` edits a JSON document and stores it whole. */
+export function placeIn(doc, parts, value, after = null) {
+  if (!parts.length) return value;
+  const [key, ...rest] = parts;
+  if (Array.isArray(doc)) {
+    const out = [...doc]; const at = indexOf(out, key);
+    if (rest.length && at < 0) throw fail("not_found", `There is no item ${key}.`);
+    if (rest.length === 1 && rest[0] === AFTER) { const [item] = out.splice(at, 1); out.splice(gone(value) ? 0 : indexOf(out, value) + 1, 0, item); }
+    else if (rest.length) out[at] = placeIn(out[at], rest, value, after);
+    else if (value === MISSING) { if (at >= 0) out.splice(at, 1); } else if (at >= 0) out[at] = value;
+    else out.splice(gone(after) ? 0 : indexOf(out, after) + 1, 0, value);
+    return out;
+  }
+  if (!isObject(doc)) throw fail("not_found", `There is nothing at ${joinPath(parts)}.`);
+  const out = { ...doc };
+  if (!rest.length && value === MISSING) delete out[key]; else out[key] = placeIn(out[key] ?? (rest.length ? [] : null), rest, value, after);
+  return out;
 }
 
 /** Pairs [i, j] of the longest common subsequence. */
@@ -215,6 +236,38 @@ function setSteps(before, after, split) {
   return [{ op: "set", before: before ?? null, after }];
 }
 
+const DATE = /^\d{4}-\d\d-\d\d([T ]\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d)?)?$/;
+/** What a column holds: `number`, `boolean`, `date`, `text`, `json` (a nested value) or `empty`. */
+function cellType(values) {
+  const found = new Set();
+  for (const v of values) {
+    if (gone(v) || v === "") continue;
+    if (typeof v === "object") return "json";
+    found.add(typeof v === "boolean" ? "boolean" : typeof v === "number" ? "number" : DATE.test(String(v)) ? "date" : "text");
+  }
+  return found.size === 1 ? [...found][0] : found.size ? "text" : "empty";
+}
+
+/** The columns of a list of items, in the order they first appear. */
+export function columnsOf(items) {
+  const names = [...new Set(items.flatMap((i) => Object.keys(i)))];
+  return names.map((name) => ({ name, type: cellType(items.map((i) => i[name])) }));
+}
+
+/** The tables of a document: every list addressed by id, outer ones first. `path` is where its rows are written. */
+export function tablesIn(doc, limit = 40) {
+  const out = [], queue = [[doc, []]];
+  while (queue.length && out.length < limit) {
+    const [value, parts] = queue.shift();
+    if (isObject(value)) { for (const [k, v] of Object.entries(value)) if (v && typeof v === "object") queue.push([v, [...parts, k]]); }
+    else if (isItems(value)) {
+      out.push({ path: joinPath(parts), rows: value.length, columns: columnsOf(value) });
+      for (const item of value) queue.push([item, [...parts, String(item.id)]]);
+    }
+  }
+  return out;
+}
+
 function places(doc, limit = 12) {
   const out = [];
   const visit = (value, parts) => {
@@ -302,7 +355,7 @@ export class Proposals {
     if (!app || !dataDir) throw new Error("createProposals needs app and dataDir");
     Object.assign(this, { app, dataDir, sandbox, emitFn: emit, clock, kinds: new Map(), toolIndex: new Map() });
     this.store = null; this.timer = null; this.queue = Promise.resolve();
-    this.rehearse = () => false; this.things = null; this.translate = null; this.callFn = null;
+    this.rehearse = () => false; this.things = null; this.translate = null; this.says = null; this.callFn = null;
   }
 
   // ---- wiring
@@ -323,12 +376,12 @@ export class Proposals {
   }
 
   /** The app's tools for the interceptor (see the top of this file). `call(name, args)` runs one; by default, `tool.run(tool.schema.parse(args))`. */
-  tools(list, { call = null, rehearse = [], things = null, propose = null } = {}) {
+  tools(list, { call = null, rehearse = [], things = null, propose = null, says = null } = {}) {
     this.toolIndex = new Map(list.map((t) => [t.name, t]));
     this.callFn = call ?? ((name, args) => { const t = this.toolIndex.get(name); return t.run(typeof t.schema?.parse === "function" ? t.schema.parse(args) : args); });
     const names = typeof rehearse === "function" ? null : new Set(rehearse);
     this.rehearse = names ? (name) => names.has(name) : rehearse;
-    this.things = things; this.translate = propose;
+    this.things = things; this.translate = propose; this.says = says;
     return this;
   }
 
@@ -402,7 +455,7 @@ export class Proposals {
       const found = String(this.kindOf(uri).kind.label?.(doc, where) || "").slice(0, 200);
       if (found) return found;
     } catch { /* a label never stops a change */ }
-    return splitPath(where).join(" · ").slice(0, 200);
+    return (where ? splitPath(where).join(", ") : String(doc?.title || doc?.name || "")).slice(0, 200);
   }
 
   // ---- rows
@@ -650,6 +703,7 @@ export class Proposals {
     return this.run(function* work() {
       let wanted = (Array.isArray(status) ? status : String(status ?? "").split(",")).filter(Boolean);
       if (!wanted.length) wanted = [OPEN, READY];
+      if (uri) { try { uri = this.norm(uri); } catch { /* looked for as it is */ } }
       this.showIdle();
       const rows = this.db.all(`SELECT * FROM proposals WHERE status IN (${wanted.map(() => "?").join(",")})${uri ? " AND (uri = ? OR id IN (SELECT proposal_id FROM changes WHERE uri = ?))" : ""}
         ORDER BY COALESCE(ready_ts, updated_ts) DESC LIMIT ?`, ...wanted, ...(uri ? [uri, uri] : []), Math.max(1, Math.min(Number(limit) || 50, 500)));
@@ -772,7 +826,7 @@ export class Proposals {
 
   /** Write a group of changes that fit and say, for each, what is needed to take it back. */
   * write(group, changes, docs) {
-    const [first] = group; const { uri } = first; let where = first.path;
+    const [first] = group; let { uri } = first; let where = first.path;
     if (first.op === "call") return [yield* this.runCall(first)];
     if (first.op === "set" && first.anchor) {
       const text = yield* this.value(uri, where, docs);
@@ -792,7 +846,15 @@ export class Proposals {
     if (first.op === "set" && (yield* this.value(uri, where, docs)) === MISSING) record.created = true;
     const after = first.op === "insert" ? yield* this.place(first, docs) : null;
     const made = yield this.put(uri, where, first.op, first.op === "delete" ? MISSING : first.after, after, first);
-    if (first.op === "insert" && typeof made === "string" && made && made !== where) { record.path = made; this.rename(changes, first, made); where = made; }
+    if (first.op === "insert" && !where) {
+      const named = made ? this.uri(this.kindOf(uri).kind.name, made) : uri;
+      if (named !== uri) {                                             // the app gave the new thing its own id
+        const [pid] = first.id.split("-");
+        this.db.run("UPDATE proposals SET uri = ? WHERE id = ? AND uri = ?", named, pid, uri);
+        for (const c of changes.filter((x) => x.uri === uri)) this.save(c, { uri: named });
+        uri = named;
+      }
+    } else if (first.op === "insert" && typeof made === "string" && made && made !== where) { record.path = made; this.rename(changes, first, made); where = made; }
     if (first.op !== "delete") {
       const now = yield* this.value(uri, where, new Map());
       if (now !== MISSING && !same(now, first.after)) record.value = now;       // the app stored it its own way
@@ -971,11 +1033,18 @@ export class Proposals {
     }
     const mine = session ? this.db.get("SELECT * FROM proposals WHERE session = ? AND status = ? ORDER BY created_ts DESC LIMIT 1", session, OPEN) : null;
     if (mine) return mine;
-    if (!uris.length) throw fail("invalid_arguments", `${name} does not say what it changes.`, { hint: "Open a proposal first with proposal_open and pass its id." });
+    if (!uris.length) {                                                // maybe it makes something new: seen once it is rehearsed
+      const pid = newUlid(); const now = this.clock();
+      this.db.run("INSERT INTO proposals(id, uri, request, agent, session, bound, created_ts, updated_ts) VALUES (?, '', ?, ?, ?, ?, ?, ?)",
+        pid, reason || name.replaceAll("_", " "), agent, session, session ? 1 : 0, now, now);
+      return this.row(pid);
+    }
     return this.row((yield* this.opening(uris[0], reason || name.replaceAll("_", " "), { agent, session })).id);
   }
 
   * proposing(bound, name, args, who) {
+    const { schema } = this.toolIndex.get(name) ?? {};                 // a call that could never run is refused now, not when it is kept
+    if (typeof schema?.parse === "function") schema.parse(args);
     let said = this.translate ? yield this.translate(name, { ...args }, who) : null;
     let about = "";
     if (isObject(said)) { about = String(said.uri || ""); said = said.changes ?? []; }
@@ -984,8 +1053,18 @@ export class Proposals {
     if (said) made = said.length ? (yield* this.adding(pid, said.map((c) => ({ reason: who.reason, ...(about ? { uri: about } : {}), ...c })))).added : [];
     else {
       const tool = this.toolIndex.get(name);
-      const run = this.sandbox && tool && tool.run?.constructor?.name !== "AsyncFunction" && this.rehearse(name) ? this.rehearsal(pid, name, args) : null;
+      let run;
+      try {
+        run = this.sandbox && tool && tool.run?.constructor?.name !== "AsyncFunction" && this.rehearse(name) ? this.rehearsal(pid, name, args) : null;
+        if (!row.uri && ![...(run?.steps.values() ?? [])].some((s) => s.length)) {
+          throw fail("invalid_arguments", `${name} does not say what it changes.`, { hint: "Open a proposal first with proposal_open and pass its id." });
+        }
+      } catch (error) { if (!row.uri) this.db.run("DELETE FROM proposals WHERE id = ?", pid); throw error; }
       if (run) { result = run.result; made = this.db.tx(() => this.fold(pid, run, who.reason)); } else made = [this.storeCall(pid, row, name, args, who.reason)];
+      if (!row.uri && made.length) {                                   // a proposal is about what its first call made
+        const [{ uri }] = made; const { kind, id } = this.kindOf(uri); const doc = run.after.get(uri) ?? {};
+        this.touch(pid, { uri, title: String(doc.title || doc.name || "").slice(0, 200), url: String(kind.url?.(id, "") ?? "").slice(0, 500) });
+      }
     }
     this.touch(pid, row.status === CLOSED ? { status: OPEN, ready_ts: null } : {});
     this.schedule();
@@ -996,7 +1075,7 @@ export class Proposals {
     const [uri = row.uri] = this.touched(name, args, null);
     const inside = JSON.stringify(args);
     const needs = this.changesOf(pid).filter((c) => c.op === "insert" && WAITS.has(c.status) && c.path && inside.includes(JSON.stringify(splitPath(c.path).pop()))).map((c) => c.id);
-    const label = String(this.toolIndex.get(name)?.description || name).trim().split("\n")[0].slice(0, 200);
+    const label = String(this.says?.(name, { ...args }) || this.toolIndex.get(name)?.description || name).trim().split("\n")[0].slice(0, 200);
     return this.insert(pid, { uri, op: "call", path: "", label, reason, tool: name, arguments: args, after: inside.slice(0, 300), depends_on: needs });
   }
 
@@ -1032,6 +1111,12 @@ export class Proposals {
     return plain(result);
   }
 
+  /** `work()` (synchronous) with the waiting changes of a proposal in place: how the thing would look. Nothing it writes stays. */
+  within(pid, work) {
+    if (!this.sandbox) return Promise.reject(fail("unsupported", "This app cannot show a proposal in place."));
+    return this.run(function* look() { this.row(pid); return this.inside(() => { driveNow(this.materialise(pid)); return work(); }); }.bind(this));
+  }
+
   * branchRead(pid, name, args) {
     const result = this.inside(() => { driveNow(this.materialise(pid)); return this.now(name, args); });
     return { ...(isObject(result) ? result : { result: result ?? null }), proposal: { id: pid, applied: false } };
@@ -1040,7 +1125,7 @@ export class Proposals {
   /** Run the tool in the sandbox: what it did to each thing, or null when it reaches outside it. */
   rehearsal(pid, name, args) {
     const known = this.changesOf(pid).filter((c) => c.status === PENDING && c.op !== "call").map((c) => c.uri);
-    const uris = this.touched(name, args, null, [this.row(pid).uri, ...known]);
+    const uris = this.touched(name, args, null, [this.row(pid).uri, ...known]);                  // touched() leaves an empty one out
     const read = (u) => driveNow(this.document(u));
     let start; let after; let result;
     try {
@@ -1090,7 +1175,7 @@ export class Proposals {
         const twin = fresh.findIndex((s) => c.path === where && c.op === s.op && same(c.after, s.after) && same(c.before, s.before) && quoteOf(c) === quoteOf(s));
         if (twin >= 0) fresh.splice(twin, 1); else this.drop(c);
       }
-      const label = this.label(uri, where, after.get(uri) ?? base.get(uri)); const current = this.changesOf(pid);
+      const label = this.label(uri, where, (value === MISSING ? null : after.get(uri)) ?? base.get(uri)); const current = this.changesOf(pid);
       for (const one of fresh) {
         const change = { uri, path: where, label, reason, ...one };
         const made = this.insert(pid, { ...change, depends_on: implied(change, current) });
@@ -1101,6 +1186,30 @@ export class Proposals {
   }
 
   // ---- the common tools
+
+  /** The thing as its changes address it. Without `path`, its tables (lists whose rows have an id), a few places and, if it is
+   * short, the document; with the `path` of a table, a page of its rows; with any other, the value there. */
+  async read(uri, path = "", { offset = 0, limit = 200 } = {}) {
+    const { kind, id } = this.kindOf(uri);
+    let doc = MISSING;
+    try { const found = await kind.load(id); if (!gone(found)) doc = plain(found); } catch (error) {
+      if (error?.code !== "not_found" && error?.status !== 404) throw error;
+    }
+    if (doc === MISSING) throw fail("not_found", `${uri} does not exist.`);
+    const title = String((kind.title ? await kind.title(id) : "") || (isObject(doc) ? doc.title || doc.name : "") || "");
+    const out = { ok: true, uri: this.uri(kind.name, id), kind: kind.name, title,
+      revision: crypto.createHash("sha256").update(canon(doc)).digest("hex").slice(0, 12) };
+    const parts = splitPath(path);
+    if (!parts.length) {
+      const whole = !Array.isArray(doc) && JSON.stringify(doc).length <= DOCUMENT_CHARS;
+      return { ...out, tables: tablesIn(doc), places: places(doc).split(", ").filter(Boolean), ...(whole ? { document: doc } : {}) };
+    }
+    const value = walk(doc, parts);
+    if (value === MISSING) throw fail("not_found", "That place does not exist.", { hint: `Places: ${places(doc)}` });
+    if (!isItems(value) && !(Array.isArray(value) && !value.length)) return { ...out, path: joinPath(parts), value };
+    const from = Math.max(0, Math.trunc(Number(offset) || 0)), size = Math.max(1, Math.min(Math.trunc(Number(limit) || 200), 1000));
+    return { ...out, path: joinPath(parts), columns: columnsOf(value), rows: value.slice(from, from + size), offset: from, total: value.length, next: from + size < value.length ? from + size : null };
+  }
 
   /** The catalogue entries of the common tools, marked so that whoever joins the catalogues of several apps shows them once. */
   catalog() {
@@ -1113,6 +1222,7 @@ export class Proposals {
 
   async callTool(name, args = {}, { agent = "", session = "" } = {}) {
     const pid = String(args.proposal ?? "");
+    if (name === "proposal_document") return this.read(args.uri, args.path ?? "", { offset: args.offset ?? 0, limit: args.limit ?? 200 });
     if (!["proposal_open", "proposal_list"].includes(name) && !pid) throw fail("invalid_arguments", "Say which proposal.", { hint: "proposal_list gives the ids." });
     switch (name) {
       case "proposal_open": return this.open(args.uri, args.request, { title: args.title ?? "", agent, session, changes: args.changes });
@@ -1196,6 +1306,7 @@ export function installProposals(app, proposals, { path: base = PATH, script = t
     res.set({ "Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" });
     return res.type(MIME.test(mime) ? mime : "application/octet-stream").send(fs.readFileSync(file));
   });
+  app.get(`${base}/document`, answer((req) => proposals.read(one(req.query.uri), one(req.query.path), { offset: one(req.query.offset), limit: one(req.query.limit) })));
   app.get(`${base}/:pid`, answer((req) => proposals.get(req.params.pid)));
   const act = (verb, work) => app.post(`${base}/:pid/${verb}`, answer((req, b) => work(req.params.pid, b)));
   act("changes", (pid, b) => proposals.add(pid, b.changes));

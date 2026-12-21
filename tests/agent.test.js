@@ -27,9 +27,10 @@ after(async () => { await s.stop(); });
 test("tool list is public and complete, with Spanish synonyms", async () => {
   const r = await s.call("GET", "/api/agent/tools");
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.tools.map((t) => t.name), EXPECTED);
+  const own = r.body.tools.filter((t) => !t["x-common"]);        // the family's proposal_* tools are tested in proposals.test.js
+  assert.deepEqual(own.map((t) => t.name), EXPECTED);
   assert.ok(r.body.instructions.length > 100);
-  for (const t of r.body.tools) {
+  for (const t of own) {
     assert.match(t.description, /\nSinónimos: /, `${t.name} has a Sinónimos line`);
     assert.ok(t.description.split("\n", 1)[0].length <= 110, `${t.name} has a short catalog headline`);
     assert.equal(t.inputSchema.type, "object");

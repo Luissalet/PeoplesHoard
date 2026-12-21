@@ -20,6 +20,7 @@ const qs = (params) => {
 
 export const api = {
   state: () => request("GET", "/api/state"),
+  proposals: (filter) => request("GET", `/api/family/proposals${qs(filter)}`),
   locate: (kind, id) => request("GET", `/api/locate/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`),
   people: {
     duplicates: (filter) => request("GET", `/api/people/duplicates${qs(filter)}`),

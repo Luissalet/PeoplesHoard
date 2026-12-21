@@ -5,6 +5,7 @@ import { useApp } from "../App.jsx";
 import { Cara, Dialogo, Menu, useAction } from "../components/ui.jsx";
 import { Ic } from "../components/icons.jsx";
 import { L } from "../lang.js";
+import { changesLabel, useProposed } from "../components/Proposals.jsx";
 import { daysUntilBirthday } from "../format.js";
 import { useCopilotContext, useCopilotRefresh } from "../copilot-hooks.js";
 import DuplicatePeople from "../components/DuplicatePeople.jsx";
@@ -47,7 +48,7 @@ function NewPerson({ notify, onDone, onClose }) {
   );
 }
 
-function Row({ person, on, onOpen, picking, picked, onPick, restore }) {
+function Row({ person, on, onOpen, picking, picked, onPick, restore, changes }) {
   const soon = daysUntilBirthday(person.birthday);
   const late = person.contact_every_days && (person.days_since_contact === null || person.days_since_contact > person.contact_every_days);
   const open = person.open.i_owe + person.open.owed_to_me;
@@ -55,6 +56,7 @@ function Row({ person, on, onOpen, picking, picked, onPick, restore }) {
     <Cara person={person} />
     <span className="h-crece"><span className="medio">{person.name}</span>{person.nickname && <span className="t3 f1 apodo">{person.nickname}</span>}</span>
     {soon !== null && soon <= 14 && <small className="aqui fila cumple" title={soon === 0 ? L("Cumple hoy", "Birthday today") : L(`Cumple en ${soon} días`, `Birthday in ${soon} days`)}><Ic n="regalo" />{soon === 0 ? L("hoy", "today") : `${soon} d`}</small>}
+    {changes > 0 && <small title={L("Lo que propone un agente", "What an agent proposes")}>{changesLabel(changes)}</small>}
     {open > 0 && <small className={person.open.overdue ? "mal" : ""} title={`${person.open.i_owe} ${L("le debes", "you owe")}, ${person.open.owed_to_me} ${L("te debe", "they owe")}`}>{open} {L(open === 1 ? "pendiente" : "pendientes", "open")}</small>}
     <small className={`hace ${late ? "mal" : ""}`} title={late ? L(`Querías hablar cada ${person.contact_every_days} días`, `You wanted to talk every ${person.contact_every_days} days`) : L("Desde el último contacto", "Since the last contact")}>{since(person.days_since_contact)}</small>
   </>;
@@ -80,6 +82,7 @@ export default function Personas({ id, mark, circle, archived }) {
   const [picked, setPicked] = useState(null);
   const [run, busy] = useAction(notify);
   const request = useRef(0), list = useRef(null);
+  const proposed = useProposed();
   const filter = archived ? "true" : "false";
 
   const load = useCallback(async () => {
@@ -153,7 +156,9 @@ export default function Personas({ id, mark, circle, archived }) {
               {q ? <button type="button" className="h-btn" onClick={() => setQ("")}>{L("Borrar la búsqueda", "Clear the search")}</button> : !archived && <span className="fila"><button type="button" className="h-btn" onClick={() => setCreating(true)}>{L("Nueva persona", "New person")}</button><button type="button" className="h-btn" onClick={() => setImporting(true)}>{L("Importar contactos", "Import contacts")}</button></span>}
             </div>
           )}
-          {rows.map((person) => <Row key={person.id} person={person} on={person.id === shown} onOpen={open} restore={restore} picking={!!picked} picked={picked?.has(person.id)}
+          {people && !q && !circle && !archived && !picked && [...proposed.values()].filter((card) => !people.some((person) => person.id === card.id)).map((card) => (
+            <a key={card.id} href={`#/personas/${card.id}`} className="h-fila persona" aria-current={card.id === shown ? "true" : undefined}><Cara person={card} /><span className="h-crece medio">{card.name}</span><small>{changesLabel(card.pending)}</small></a>))}
+          {rows.map((person) => <Row key={person.id} person={person} changes={proposed.get(person.id)?.pending} on={person.id === shown} onOpen={open} restore={restore} picking={!!picked} picked={picked?.has(person.id)}
             onPick={() => setPicked((prev) => { const next = new Set(prev); if (!next.delete(person.id)) next.add(person.id); return next; })} />)}
         </div>
       </section>

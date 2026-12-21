@@ -29,6 +29,8 @@ small{font-size:var(--hoard-f0)}
 .persona-rel{padding:0 20px 32px}
 .persona-rel:empty{display:none}
 hoard-proposal{display:block}
+hoard-proposal:defined:not([data-empty]){padding:0 20px 14px}
+.hoja-a>hoard-proposal:defined:not([data-empty]){padding:14px 0}
 
 /* Campo que se lee como texto y se edita en su sitio */
 .h-campo.suave{background:none;box-shadow:none;padding:0 7px;margin:0 -7px;width:calc(100% + 7px);text-overflow:ellipsis}

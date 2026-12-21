@@ -73,7 +73,7 @@ test("each URI opens the page that shows it", (t) => {
 });
 
 test("every supported item kind has one stable manifest address", () => {
-  const patternTypes = manifest["x-family"].open.map(({ uri }) => uri.split("/")[3]).sort();
+  const patternTypes = manifest["x-family"].open.filter((p) => !p.locator).map(({ uri }) => uri.split("/")[3]).sort();
   const expectedTypes = CASES.map(([uri]) => uri.split("/")[3]).sort();
   assert.deepEqual(patternTypes, expectedTypes);
 });

@@ -5,7 +5,8 @@ import { api } from "../api.js";
 import { useApp } from "../App.jsx";
 import { Cara, ConfirmDialog, Dialogo, ItemLoadError, Menu, Section, useAction } from "../components/ui.jsx";
 import { Ic } from "../components/icons.jsx";
-import { L } from "../lang.js";
+import { L, english } from "../lang.js";
+import { ProposedPerson } from "../components/Proposals.jsx";
 import { Pendiente } from "../components/Commitments.jsx";
 import { Datos, Contacto, Historia, Recordatorios, Regalos } from "../components/PersonSections.jsx";
 import { Fechas, PreparePanel } from "../components/CrmExtras.jsx";
@@ -89,7 +90,7 @@ export default function Persona({ id, mark, onBack, onChange }) {
   useEffect(() => {
     if (!loaded) return undefined;
     let live = true, handle = null;
-    import(/* @vite-ignore */ PROPOSALS).then(() => { if (live && root.current) handle = window.hoardProposals?.watch(root.current, { uri: `hoard://people/person/${id}` }); }, () => {});
+    import(/* @vite-ignore */ PROPOSALS).then(() => { if (live && root.current) handle = window.hoardProposals?.watch(root.current, { uri: `hoard://people/person/${id}`, lang: english() ? "en" : "es" }); }, () => {});
     const applied = () => { load(); onChange?.(); };
     document.addEventListener("hoard-proposal-applied", applied);
     return () => { live = false; (handle?.disconnect || handle?.stop || (typeof handle === "function" ? handle : null))?.call(handle); document.removeEventListener("hoard-proposal-applied", applied); };
@@ -101,7 +102,8 @@ export default function Persona({ id, mark, onBack, onChange }) {
     return () => { for (const [name, fn] of Object.entries(on)) window.removeEventListener(name, fn); };
   }, [id, load]);
 
-  if (error) return <ItemLoadError missing={error.status === 404} retry={load} />;
+  if (error?.status === 404) return <ProposedPerson id={id} onMade={reload}><ItemLoadError missing retry={load} /></ProposedPerson>;
+  if (error) return <ItemLoadError retry={load} />;
   if (!person) return <div className="h-vacio" role="status">{L("Cargando", "Loading")}</div>;
 
   const save = async (patch) => {
@@ -146,7 +148,7 @@ export default function Persona({ id, mark, onBack, onChange }) {
             <Campo person={person} field="summary" label={L("Quién es", "Who they are")} value={person.summary} onSave={save} multiline className="resumen" maxLength={4000} placeholder={L("Quién es, en dos líneas", "Who they are, in two lines")} rows={1} />
           </div>
         </div>
-        <hoard-proposal uri={`hoard://people/person/${id}`} />
+        <hoard-proposal uri={`hoard://people/person/${id}`} lang={english() ? "en" : "es"} brief="" />
         <div className="persona-dos">
           <div className="hilo">
             <Pendiente person={person} reload={reload} notify={notify} targetId={target("commitment")} />

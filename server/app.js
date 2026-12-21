@@ -15,6 +15,8 @@ import { agendaItems } from "./agenda.js";
 import { installPersonRelated } from "./related.js";
 import { installOpen } from "./hoard-commons/fam-open.js";
 import { installPeopleMaterials } from "./family-materials.js";
+import { installProposals } from "./hoard-commons/fam-proposals.js";
+import { peopleProposals } from "./proposals.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -33,13 +35,15 @@ export function createApp({ dataDir, dataDirConfigured = false, serveStatic = tr
   // Hoard Link 0.4: this app on the family bus (agent.call events, calls to
   // siblings through the hub, the hoard_link block in /api/health).
   family.configure({ app: "people", dataDir });
+  // What agents propose on a card waits in <data>/proposals.db until it is kept or discarded.
+  const proposals = peopleProposals(TOOLS);
 
   const app = express();
   app.disable("x-powered-by");
   app.use(createGuard({ allowedHosts }));
   app.use(express.json({ limit: "10mb" }));
   installRoutes(app, { version, dataDirConfigured });
-  makeAgentRoutes({ app: "people", tools: TOOLS, z, token, instructions: AGENT_INSTRUCTIONS,
+  makeAgentRoutes({ app: "people", tools: TOOLS, z, token, instructions: AGENT_INSTRUCTIONS, proposals,
     uncappedTools: ["export_interactions"], recordCall(name, ...details) {
       if (name !== LINK_HEALTH) family.recordCall(name, ...details);
     } }).install(app);
@@ -52,6 +56,7 @@ export function createApp({ dataDir, dataDirConfigured = false, serveStatic = tr
   installOpen(app);
   // What this app holds, a look at it and its export, for the hub's shelf and its routes between apps.
   installPeopleMaterials(app);
+  installProposals(app, proposals);
   const DIST = path.join(ROOT, "dist");
   if (serveStatic) installSpa(app, DIST, { express }); // also answers a JSON 404 for unknown /api routes
   else app.all(/^\/api(\/.*)?$/, (req, res) => res.status(404).json({ error: "Not found.", code: "not_found" }));

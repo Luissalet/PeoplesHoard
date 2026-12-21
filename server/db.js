@@ -337,7 +337,14 @@ export function dataDir() {
   return dataDirectory;
 }
 
+const closers = new Set();
+
+/** `fn()` runs once, before the database closes. */
+export function onClose(fn) { closers.add(fn); }
+
 export function close() {
+  for (const fn of closers) fn();
+  closers.clear();
   if (database) database.close();
   database = null;
   connection = null;

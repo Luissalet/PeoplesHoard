@@ -22,7 +22,7 @@ export function Fechas({ person, reload, notify }) {
   const remove = async (d) => { if (await run(() => api.dates.remove(d.id))) { notify({ kind: "ok", text: L("Borrada", "Deleted"), undo: () => api.dates.add(person.id, { label: d.label, date: d.date, yearly: d.yearly }).then(reload) }); reload(); } };
   const dates = person.dates || [];
   return (
-    <Section title={L("Fechas", "Dates")} aside={<Abrir on={!!form} label={L("Añadir una fecha", "Add a date")} onClick={() => setForm(form ? null : blank)} />}>
+    <Section data-proposal-path="dates" title={L("Fechas", "Dates")} aside={<Abrir on={!!form} label={L("Añadir una fecha", "Add a date")} onClick={() => setForm(form ? null : blank)} />}>
       {dates.map((d) => {
         const soon = d.yearly ? daysUntilBirthday(d.date) : null;
         return (
