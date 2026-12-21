@@ -29,10 +29,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 export const FAMILY_VERSION = "0.8.2";
 const DEFAULT_URL = "http://127.0.0.1:8810";
+export const TRACE_HEADER = "X-Hoard-Trace";
+const ROOT_PARENT = "0".repeat(32);
+const traceContext = new AsyncLocalStorage();
 
 const state = { app: "", tokenFile: "", hub: null, enabled: true, sent: 0, dropped: 0, lastError: "" };
 let configuredDataDir = "";
@@ -92,11 +97,50 @@ function headers() {
     ...(tok ? { Authorization: `Bearer ${tok}`, ...(state.app ? { "X-Hoard-App": state.app } : {}) } : {}) };
 }
 
-async function post(p, body, timeoutMs) {
+/** Bind an incoming trace header to this operation and its asynchronous calls. */
+export function withTrace(header, work) {
+  const valid = typeof header === "string" && header.length === 65 &&
+    /^[0-9a-f]{32}\/[0-9a-f]{32}$/.test(header) && !header.startsWith(ROOT_PARENT);
+  return traceContext.run(valid ? header : undefined, work);
+}
+
+function traceHeader(base) {
+  if (["0", "false", "no", "off"].includes((process.env.HOARD_TRACE ?? "1").trim().toLowerCase())) return;
+  let url;
+  try { url = new URL(base); } catch { return; }
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return;
+  if (url.hostname !== "localhost" && url.hostname !== "[::1]" && !/^127(?:\.\d{1,3}){3}$/.test(url.hostname)) return;
+  return traceContext.getStore() ?? `${randomUUID().replaceAll("-", "")}/${ROOT_PARENT}`;
+}
+
+async function post(p, body, timeoutMs, traceCall = false) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
-    const res = await fetch(findHubUrl() + p, { method: "POST", headers: headers(), body: JSON.stringify(body), signal: ctl.signal });
+    const base = findHubUrl();
+    const url = base + p;
+    const trace = traceCall && traceHeader(base);
+    const request = { method: "POST", headers: headers(), body: JSON.stringify(body), signal: ctl.signal };
+    if (trace) {
+      request.headers[TRACE_HEADER] = trace;
+      request.redirect = "manual";
+    }
+    let res = await fetch(url, request);
+    if (trace && [301, 302, 303, 307, 308].includes(res.status) && res.headers.has("Location")) {
+      // Keep the original fetch redirect behavior without forwarding the trace to a redirected host.
+      const target = new URL(res.headers.get("Location"), url);
+      if (target.protocol !== "http:" && target.protocol !== "https:") throw new TypeError("Unsupported redirect protocol");
+      const follow = { ...request, headers: { ...request.headers }, redirect: "follow" };
+      delete follow.headers[TRACE_HEADER];
+      if (target.origin !== new URL(url).origin) delete follow.headers.Authorization;
+      if ([301, 302, 303].includes(res.status)) {
+        follow.method = "GET";
+        delete follow.headers["Content-Type"];
+        delete follow.body;
+      }
+      await res.body?.cancel();
+      res = await fetch(target, follow);
+    }
     let data = null;
     try { data = await res.json(); } catch { data = null; }
     return { status: res.status, data };
@@ -108,8 +152,30 @@ async function post(p, body, timeoutMs) {
 }
 
 /** Post an event. Never throws; returns a promise you may ignore. */
+/** What `muted` throws when the function tried to reach the hub, another app or the model. */
+export class Muted extends Error {
+  constructor(what) { super(`reached ${what}`); this.name = "Muted"; this.what = what; }
+}
+
+let mute = null;
+const reach = (what) => { if (mute) mute.what ||= what; return !!mute; };
+
+/** Run a synchronous function that will be rolled back (a rehearsal): no event is sent, and if it asks the hub, another app or
+ * the model nothing is asked and `Muted` is thrown at the end, since neither could be taken back. */
+export function muted(fn) {
+  const outer = mute;
+  const own = { what: "" };
+  mute = own;
+  let out; let failure = null;
+  try { out = fn(); } catch (error) { failure = { error }; }
+  mute = outer;
+  if (own.what) throw new Muted(own.what);
+  if (failure) throw failure.error;
+  return out;
+}
+
 export function emit(type, data = {}, { block = false, timeoutMs = 3000 } = {}) {
-  if (!state.enabled || !state.app) return Promise.resolve(false);
+  if (mute || !state.enabled || !state.app) return Promise.resolve(false);
   const p = post("/api/events", { type: String(type), source: state.app, data: data || {} }, timeoutMs).then(({ status: st, data: d }) => {
     if (st === 200) { state.sent += 1; return true; }
     state.dropped += 1;
@@ -122,7 +188,8 @@ export function emit(type, data = {}, { block = false, timeoutMs = 3000 } = {}) 
 
 /** Call a tool of another app through the hub. Same shape as the hub's proxy. */
 export async function call(app, tool, args = {}, { timeoutMs = 120000 } = {}) {
-  const { status: st, data } = await post(`/api/apps/${encodeURIComponent(app)}/call`, { tool, arguments: args || {}, timeout_s: timeoutMs / 1000 }, timeoutMs + 5000);
+  if (reach(`${app}.${tool}`)) return { ok: false, app, tool, status: null, error: "rehearsal" };
+  const { status: st, data } = await post(`/api/apps/${encodeURIComponent(app)}/call`, { tool, arguments: args || {}, timeout_s: timeoutMs / 1000 }, timeoutMs + 5000, true);
   if (st === null) return { ok: false, app, tool, status: null, error: `hub not reachable at ${findHubUrl()}` };
   if (data && typeof data === "object") {
     if (data.status === undefined) data.status = st;
@@ -149,6 +216,7 @@ function toBase64(img) {
  * `graceMs` is the extra time before this client gives up on a hub that stopped answering. The evidence for any answer is the text you sent: keep it.
  */
 export async function chat({ messages, capability = "llm", images, json, effort, maxTokens, temperature, timeoutMs = 300000, graceMs = 15000, chatTemplateKwargs } = {}) {
+  if (reach("the model")) return { ok: false, error: "rehearsal", text: "", json: null, model: null, provider: null };
   const body = { capability, messages: messages || [] };
   if (images && images.length) body.images = images.map(toBase64);
   if (json !== undefined && json !== null && json !== false) body.json = json;
@@ -403,12 +471,14 @@ const NOTIFY_CACHE_MS = 30_000;
 const notifyAvail = new Map();   // hub url -> { at, ok }
 
 /** Ask the hub to notify the person. Resolves to the hub's answer {ok, id, held, channels, delivered…}. */
-export async function notify(title, body = "", { priority = "normal", url = "", group = "", dedupeKey = "", sphere = null, timeoutMs = 5000 } = {}) {
+export async function notify(title, body = "", { priority = "normal", url = "", group = "", dedupeKey = "", sphere = null, expires = null, action = "", thing = "", topic = "", timeoutMs = 5000 } = {}) {
   const payload = { title: String(title ?? ""), body: String(body ?? ""), priority: String(priority || "normal") };
   if (url) payload.url = String(url);
   if (group) payload.group = String(group);
   if (dedupeKey) payload.dedupe_key = String(dedupeKey);
   if (sphere) payload.sphere = String(sphere);
+  // What expires interrupts; the rest waits for the summary (docs/commons/modes-and-summaries.md).
+  for (const [key, value] of Object.entries({ expires: expires instanceof Date ? expires.toISOString() : expires, action, thing, topic })) if (value) payload[key] = String(value);
   const { status: st, data } = await post("/api/notify", payload, timeoutMs);
   if (st === null) { notifyAvail.delete(findHubUrl()); return { ok: false, error: "hub unreachable" }; }
   if (data && typeof data === "object") {
@@ -575,7 +645,8 @@ export function notifyRouter({ via = "auto", ownSend = null, app = "", hub = nul
   const viaHub = async (title, body, o) => {
     let answer;
     try {
-      answer = await api().notify(title, body, { priority: o.priority || "normal", url: o.url || "", group: o.group || "", dedupeKey: o.dedupeKey || "", sphere: o.sphere || null });
+      answer = await api().notify(title, body, { priority: o.priority || "normal", url: o.url || "", group: o.group || "", dedupeKey: o.dedupeKey || "", sphere: o.sphere || null,
+        ...Object.fromEntries(["expires", "action", "thing", "topic"].filter((k) => o[k]).map((k) => [k, o[k]])) });
     } catch (e) { return { via: "hub", ok: false, why: `hub notify: ${(e && e.name) || "error"}` }; }
     if (!answer || typeof answer !== "object") return { via: "hub", ok: false, why: "hub notify: unexpected answer" };
     if (answer.ok) {
