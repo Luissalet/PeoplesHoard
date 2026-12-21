@@ -19,7 +19,7 @@ export function installPeopleGestures(notify, refresh) {
     open: (thing) => { if (!own(thing) || !ROUTES[thing.kind]) return false; go(ROUTES[thing.kind](thing.id)); return true; },
     actions: [
       { id: "talked", title: { es: "He hablado hoy", en: "We talked today" }, icon: "note", keywords: "contacto llamada visto", when: all("person"), run: (things) => done(Promise.all(things.map((t) => api.interactions.add(t.id, { channel: "other", summary: "" }))), "Apuntado") },
-      { id: "prepare", title: { es: "Prepárame para verla", en: "Prepare me to meet them" }, icon: "person", keywords: "quedar reunión puesta al día", when: one("person"), run: ([t]) => { go(ROUTES.person(t.id)); setTimeout(() => ask("people:prepare", t.id), 350); } },
+      { id: "prepare", title: { es: "Prepárame para quedar", en: "Prepare me to meet them" }, icon: "person", keywords: "quedar reunión puesta al día", when: one("person"), run: ([t]) => { go(ROUTES.person(t.id)); setTimeout(() => ask("people:prepare", t.id), 350); } },
       { id: "owe", title: { es: "Apuntar un compromiso", en: "Note a commitment" }, icon: "plus", keywords: "debo prometer promesa", when: one("person"), run: ([t]) => { go(ROUTES.person(t.id)); setTimeout(() => ask("people:commit", t.id), 350); } },
       { id: "vcf", title: { es: "Descargar .vcf", en: "Download .vcf" }, icon: "save", keywords: "exportar contacto vcard", when: all("person"), run: (things) => done(api.people.downloadVcard(things.map((t) => t.id)), "Contacto descargado") },
       { id: "archive", title: { es: "Archivar", en: "Archive" }, icon: "down", when: all("person"), run: (things) => done(Promise.all(things.map((t) => api.people.update(t.id, { archived: true }))), "Archivada") },

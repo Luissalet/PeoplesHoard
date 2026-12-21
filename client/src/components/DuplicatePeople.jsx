@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { L } from "../lang.js";
 import { api } from "../api.js";
 import { Field } from "./ui.jsx";
 import { birthdayLabel } from "../format.js";
