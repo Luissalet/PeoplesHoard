@@ -10,8 +10,6 @@ People's Hoard es una pequeña aplicación web (Express + React) que funciona co
 
 La app funciona por sí sola y ofrece los mismos datos a un asistente por MCP. El hub de la familia añade la sincronización de correo, la importación automática de actas, la preparación y extracción con el modelo y el resumen diario. Faustus puede entregar lotes de mensajes para procesarlos. La interfaz está en español y en inglés, según el idioma del navegador, y tiene tema claro y oscuro.
 
-La lista de personas queda siempre junto a la ficha abierta. La ficha pone primero lo pendiente entre vosotros, después lo que habéis hablado y las cosas que compartís, y al lado lo que sabes de la persona. Agenda, Compromisos, Contextos e Historial tienen su propia pantalla.
-
 - Abrir por URI: el manifiesto declara `x-family.open`, así que el hub abre una persona (`#/personas/<id>`) o un contexto (`#/contextos/<id>`), y un compromiso, idea de regalo, alias, dato o elemento de contexto con `#/abrir/<tipo>/<id>`, que pregunta a `GET /api/locate/<tipo>/<id>` qué página lo muestra y la abre con el elemento marcado (`?marcar=<tipo>-<id>`).
 
 ## Qué hace
