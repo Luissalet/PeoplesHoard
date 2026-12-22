@@ -12,15 +12,15 @@ import { kit, paint, parse, previewOf, styled } from './gestures.js';
 const { el, icon, lang, reduced, shade, windowed } = kit;
 
 const TEXT = {
-  es: { before: 'Antes', after: 'Después', together: 'Juntos', sides: 'Lado a lado', curtain: 'Cortina', blink: 'Parpadeo', difference: 'Diferencia', of: (a, b) => `${a} de ${b}`, next: 'Siguiente cambio', previous: 'Cambio anterior',
+  es: { before: 'Antes', after: 'Después', together: 'Juntos', sides: 'Lado a lado', curtain: 'Cortina', blink: 'Parpadeo', difference: 'Diferencia', distance: 'Distancia', of: (a, b) => `${a} de ${b}`, next: 'Siguiente cambio', previous: 'Cambio anterior',
     all: 'Ver todo', only: 'Solo los cambios', loading: 'Comparando', down: 'pasa más abajo', up: 'pasa más arriba', above: 'estaba más arriba', below: 'estaba más abajo', was: (n) => `estaba en la fila ${n}`, field: 'Dato', keep: 'Conservar', discard: 'Descartar',
     keepAll: 'Conservar todo', discardAll: 'Descartar todo', staying: (a, b) => `Se conservan ${a} de ${b}`, lost: 'Esa versión ya no está guardada', gone: 'Ya no existe', failed: 'No se pudo abrir', empty: 'vacío', change: 'Cambio', compare: 'Comparar',
-    close: 'Cerrar', split: 'Aquí se parte', joined: 'Aquí se unía', dont: 'No sé comparar esto por dentro. Estas son las dos.', none: 'No había nada', now: 'Ya no está',
+    close: 'Cerrar', split: 'Aquí se parte', joined: 'Aquí se unía', dont: 'No sé comparar esto por dentro. Estas son las dos.', partial: 'Solo está comparado el principio.', none: 'No había nada', now: 'Ya no está',
     same: { paragraph: (n) => (n === 1 ? '1 párrafo igual' : `${n} párrafos iguales`), row: (n) => (n === 1 ? '1 fila igual' : `${n} filas iguales`), line: (n) => (n === 1 ? '1 línea igual' : `${n} líneas iguales`) } },
-  en: { before: 'Before', after: 'After', together: 'Together', sides: 'Side by side', curtain: 'Curtain', blink: 'Blink', difference: 'Difference', of: (a, b) => `${a} of ${b}`, next: 'Next change', previous: 'Previous change',
+  en: { before: 'Before', after: 'After', together: 'Together', sides: 'Side by side', curtain: 'Curtain', blink: 'Blink', difference: 'Difference', distance: 'Distance', of: (a, b) => `${a} of ${b}`, next: 'Next change', previous: 'Previous change',
     all: 'Show all', only: 'Changes only', loading: 'Comparing', down: 'moves further down', up: 'moves further up', above: 'was further up', below: 'was further down', was: (n) => `was in row ${n}`, field: 'Field', keep: 'Keep', discard: 'Discard',
     keepAll: 'Keep all', discardAll: 'Discard all', staying: (a, b) => `Keeping ${a} of ${b}`, lost: 'That version is no longer kept', gone: 'It no longer exists', failed: 'It could not be opened', empty: 'empty', change: 'Change', compare: 'Compare',
-    close: 'Close', split: 'Split here', joined: 'Joined here', dont: 'I cannot compare the inside of this. These are the two.', none: 'There was nothing', now: 'It is not there any more',
+    close: 'Close', split: 'Split here', joined: 'Joined here', dont: 'I cannot compare the inside of this. These are the two.', partial: 'Only the beginning is compared.', none: 'There was nothing', now: 'It is not there any more',
     same: { paragraph: (n) => (n === 1 ? '1 paragraph the same' : `${n} paragraphs the same`), row: (n) => (n === 1 ? '1 row the same' : `${n} rows the same`), line: (n) => (n === 1 ? '1 line the same' : `${n} lines the same`) } },
 };
 const PART = { text: ['Texto', 'Text'], code: ['Código', 'Code'], table: ['Tabla', 'Table'], image: ['Imagen', 'Picture'], gallery: ['Imágenes', 'Pictures'], audio: ['Audio', 'Audio'], video: ['Vídeo', 'Video'], mesh: ['Pieza', 'Model'], document: ['Documento', 'Document'],
@@ -95,7 +95,7 @@ export function versionOf(address) {
 async function read(value) {
   if (typeof value !== 'string' || !/^hoard:\/\//i.test(value.trim())) return value;
   const { uri, revision, at } = versionOf(value); if (!parse(uri)) throw new Error(t('failed'));
-  const data = await previewOf(uri, { revision, at });
+  const data = await previewOf(uri, { revision, at, full: true });
   if ((revision && String(data.revision || '') !== revision && !data.asked) || (at && !data.asked)) throw new Error(t('lost'));      // an app that does not keep versions answers with today's
   return data;
 }
@@ -108,10 +108,18 @@ export const loaders = {
     const pen = canvas.getContext('2d', { willReadFrequently: true }); pen.drawImage(img, 0, 0, canvas.width, canvas.height); const got = pen.getImageData(0, 0, canvas.width, canvas.height); return { ...block, pixels: { width: got.width, height: got.height, data: got.data, full: [w, h] } };
   },
 };
-async function withFiles(view, other) {
-  const kinds = new Set((other.blocks || []).map((b) => b.as));
-  return { ...view, blocks: await Promise.all((view.blocks || []).map((b) => (loaders[b.as] && kinds.has(b.as) ? loaders[b.as](b).catch(() => b) : b))) };
+/** kind → async (x, y) => y with what comes of measuring one against the other (`against`), when both were read. */
+export const pairers = {};
+/** Kinds whose reading and painting live in their own file, loaded the first time one is compared. */
+const APART = { mesh: 'compare-solid.js' };
+async function withFiles(X, Y) {
+  const kinds = new Set((X.blocks || []).map((b) => b.as).filter((as) => (Y.blocks || []).some((b) => b.as === as || (GROUP.has(as) && GROUP.has(b.as)))));
+  await Promise.all([...kinds].filter((as) => APART[as] && !painters[as]).map((as) => import(new URL(APART[as], import.meta.url).href).then((m) => m.install?.({ loaders, pairers, painters, sheets }), () => {})));
+  const [P, Q] = await Promise.all([X, Y].map(async (view) => ({ ...view, blocks: await Promise.all((view.blocks || []).map((b) => (loaders[b.as] && kinds.has(b.as) ? loaders[b.as](b).catch(() => b) : b))) })));
+  for (const as of kinds) if (pairers[as]) { const mine = P.blocks.filter((b) => b.as === as); let n = 0; for (let j = 0; j < Q.blocks.length; j += 1) if (Q.blocks[j].as === as && mine[n]) { const x = mine[n]; n += 1; Q.blocks[j] = await pairers[as](x, Q.blocks[j]).catch(() => Q.blocks[j]); } }
+  return [P, Q];
 }
+const GROUP = new Set(['image', 'gallery']);
 
 // ------------------------------------------------------------------------------------------------------------ painters: text and code
 
@@ -337,7 +345,8 @@ export class CompareView {
     const measure = () => { const small = host.clientWidth < 620; if (small === this.small) return; this.small = small; this.box.classList.toggle('es', small); if (this.result) { const { at } = this; this.draw(); this.at = at; this.point(false); this.feet(); } }; this.small = undefined; this.result = null; measure(); this.size?.disconnect(); this.size = new ResizeObserver(measure); this.size.observe(host);
     try {
       const got = await Promise.all([before, after].map(read)); if (turn !== this.turn) return;
-      const [X, Y] = await Promise.all([withFiles(asView(got[0], got[1]), asView(got[1], got[0])), withFiles(asView(got[1], got[0]), asView(got[0], got[1]))]); if (turn !== this.turn) return;
+      const [X, Y] = await withFiles(asView(got[0], got[1]), asView(got[1], got[0])); if (turn !== this.turn) return;
+      if (sheets.some((x) => !host.shadowRoot.adoptedStyleSheets.includes(x))) host.shadowRoot.adoptedStyleSheets = [...new Set([...host.shadowRoot.adoptedStyleSheets, ...sheets])];
       this.given = got; this.X = X; this.Y = Y; this.result = compare(X, Y); this.off = new Set(); this.at = -1; this.part = Math.max(0, this.result.parts.findIndex((p) => !p.same)); this.draw(); this.tell('hoard-compare', { result: plain(this.result) });
     } catch (error) { if (turn !== this.turn) return; this.result = null; const said = error && error.status === 404 ? t('gone') : (error && error.message) || t('failed'); this.body.replaceChildren(el('div.vacio', { role: 'alert' }, said)); this.tell('hoard-compare', { result: null, error: said }); }
   }
@@ -351,6 +360,7 @@ export class CompareView {
       views.length > 1 ? seg(views.map(([id, name]) => [id, t(name)]), view, (id) => { this.view = id; again(); }) : null, long ? el('button.h-btn.h-btn-0', { type: 'button', onclick: () => { this.all = !this.all; again(); } }, this.all ? t('only') : t('all')) : null].filter(Boolean));
     this.body.replaceChildren(); if (!part) { this.body.append(el('div.vacio', null, both(result.summary, l))); this.feet(); return; }
     const title = result.changes.find((c) => c.how === 'title'); if (title) this.body.append(mark(title, el('div.dice', null, `${both(title.label, l)}: `, ...bits(title.parts))));
+    if (part.partial) this.body.append(el('div.dice', null, t('partial')));
     this.inside = painter.paint({ box: this.body, part, x: part.a < 0 ? null : this.X.blocks[part.a], y: part.b < 0 ? null : this.Y.blocks[part.b], X: this.X, Y: this.Y, view, names: this.names, all: this.all, small: this.small, literary: /^(writer|babel|scheherazade)$/.test((parse(this.Y.uri || this.X.uri || '') || {}).app || ''),
       changes: result.changes.filter((c) => c.part === this.part), host: this.host, go: (id) => this.go(id, { scroll: false }) }) || {};
     for (const id of this.off) this.dim(id); this.feet();
