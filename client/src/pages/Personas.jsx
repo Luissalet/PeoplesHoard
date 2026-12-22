@@ -1,5 +1,6 @@
 // The address book: the people on the left, the one you are looking at on the right. On a phone, one at a time.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { longList } from "../../../server/hoard-commons/fast.js";
 import { api } from "../api.js";
 import { useApp } from "../App.jsx";
 import { Cara, Dialogo, Menu, useAction } from "../components/ui.jsx";
@@ -13,6 +14,7 @@ import { VcardImport } from "../components/CrmExtras.jsx";
 import Persona from "./Persona.jsx";
 
 const ORDERS = { name: ["Nombre", "Name"], contact: ["Más tiempo sin hablar", "Longest without talking"], recent: ["Último contacto", "Last contact"], birthday: ["Próximo cumpleaños", "Next birthday"] };
+const Long = longList(React);
 const wide = () => window.matchMedia("(min-width: 761px)").matches;
 
 /** «hoy», «25 d», «4 m», «2 a»: how long ago, short enough for a list. */
@@ -81,7 +83,7 @@ export default function Personas({ id, mark, circle, archived }) {
   const [importing, setImporting] = useState(false);
   const [picked, setPicked] = useState(null);
   const [run, busy] = useAction(notify);
-  const request = useRef(0), list = useRef(null);
+  const request = useRef(0), list = useRef(null), painted = useRef(null);
   const proposed = useProposed();
   const filter = archived ? "true" : "false";
 
@@ -109,17 +111,18 @@ export default function Personas({ id, mark, circle, archived }) {
   const open = useCallback((personId, focus = false) => {
     const query = new URLSearchParams(Object.entries({ circulo: circle, ver: archived ? "archivo" : "" }).filter(([, v]) => v));
     window.location.hash = `#/personas/${personId}${query.size ? `?${query}` : ""}`;
-    if (focus) requestAnimationFrame(() => list.current?.querySelector(`[data-person="${personId}"]`)?.focus());
+    if (focus) requestAnimationFrame(() => requestAnimationFrame(() => list.current?.querySelector(`[data-person="${personId}"]`)?.focus({ preventScroll: true })));
   }, [circle, archived]);
   const back = () => { window.location.hash = circle ? `#/personas?circulo=${encodeURIComponent(circle)}` : archived ? "#/personas?ver=archivo" : "#/personas"; };
   useEffect(() => {
-    if (shown) list.current?.querySelector(`[data-person="${CSS.escape(shown)}"]`)?.scrollIntoView({ block: "nearest" });
+    if (shown) painted.current?.show(rows.findIndex((p) => p.id === shown));
   }, [shown, rows]);
   const keys = (e) => {
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key) || !rows.length) return;
     e.preventDefault();
     const at = rows.findIndex((p) => p.id === shown);
     const next = e.key === "Home" ? 0 : e.key === "End" ? rows.length - 1 : Math.max(0, Math.min(rows.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)));
+    painted.current?.show(next);
     open(rows[next].id, true);
   };
   useEffect(() => { const make = () => setCreating(true); window.addEventListener("people:new", make); window.addEventListener("people:changed", load); return () => { window.removeEventListener("people:new", make); window.removeEventListener("people:changed", load); }; }, [load]);
@@ -158,8 +161,8 @@ export default function Personas({ id, mark, circle, archived }) {
           )}
           {people && !q && !circle && !archived && !picked && [...proposed.values()].filter((card) => !people.some((person) => person.id === card.id)).map((card) => (
             <a key={card.id} href={`#/personas/${card.id}`} className="h-fila persona" aria-current={card.id === shown ? "true" : undefined}><Cara person={card} /><span className="h-crece medio">{card.name}</span><small>{changesLabel(card.pending)}</small></a>))}
-          {rows.map((person) => <Row key={person.id} person={person} changes={proposed.get(person.id)?.pending} on={person.id === shown} onOpen={open} restore={restore} picking={!!picked} picked={picked?.has(person.id)}
-            onPick={() => setPicked((prev) => { const next = new Set(prev); if (!next.delete(person.id)) next.add(person.id); return next; })} />)}
+          <Long items={rows} size={36} list={painted}>{(person) => <Row key={person.id} person={person} changes={proposed.get(person.id)?.pending} on={person.id === shown} onOpen={open} restore={restore} picking={!!picked} picked={picked?.has(person.id)}
+            onPick={() => setPicked((prev) => { const next = new Set(prev); if (!next.delete(person.id)) next.add(person.id); return next; })} />}</Long>
         </div>
       </section>
       <section className="ficha">

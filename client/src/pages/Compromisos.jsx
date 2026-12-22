@@ -1,5 +1,6 @@
 // Who promised what to whom: the list by when it is due, and beside it how you stand with each person.
 import React, { useCallback, useEffect, useState } from "react";
+import { longList } from "../../../server/hoard-commons/fast.js";
 import { api } from "../api.js";
 import { useApp } from "../App.jsx";
 import { Dialogo, Menu, Page, Section, useAction } from "../components/ui.jsx";
@@ -8,6 +9,7 @@ import { CommitmentItem, CommitmentForm, ReviewCard } from "../components/Commit
 import { Entregar } from "../components/Vuestro.jsx";
 import { useCopilotContext, useCopilotRefresh } from "../copilot-hooks.js";
 
+const Long = longList(React);
 const STATUS = { open: ["Abiertos", "Open"], done: ["Cumplidos", "Fulfilled"], dropped: ["Descartados", "Dropped"], all: ["Todos", "All"] };
 const SIDES = [["", "Todos", "All"], ["i_owe", "Debo", "I owe"], ["owed_to_me", "Me deben", "Owed to me"]];
 const SYNC_WORDS = { idle: "al día", processed: "actas leídas", baseline: "esperando nuevas actas", hub_down: "el Hub no contesta", stalled: "reintentando un acta", off: "lectura automática apagada", never: "aún sin mirar", error: "error", busy: "ocupado" };
@@ -121,7 +123,7 @@ export default function Compromisos({ targetId }) {
           {review.length > 0 && <Section title={L("Por revisar", "To review")} aside={<span className="h-ins h-ins-on" data-testid="review-count">{review.length}</span>}><ul>{review.map((item) => <ReviewCard key={item.id} item={item} people={people} onChange={load} notify={notify} />)}</ul></Section>}
           <div className="pt-3"><CommitmentForm people={people} notify={notify} onAdded={load} /></div>
           {filter.person && <p className="fila t2 mb-1"><span>{L("Solo con", "Only with")} {people.find((p) => p.id === filter.person)?.name}</span><button type="button" className="enl" onClick={() => set({ person: "" })}>{L("Ver todos", "Show all")}</button></p>}
-          {list && GROUPS.map(([key, es, en]) => { const items = list.filter((c) => when(c) === key); return items.length > 0 && <section key={key} className="dia"><h2 className={key === "late" ? "mal" : ""}>{L(es, en)}</h2><ul>{items.map((c) => <CommitmentItem key={c.id} c={c} onChange={load} notify={notify} />)}</ul></section>; })}
+          {list && GROUPS.map(([key, es, en]) => { const items = list.filter((c) => when(c) === key); return items.length > 0 && <section key={key} className="dia"><h2 className={key === "late" ? "mal" : ""}>{L(es, en)}</h2><Long as="ul" items={items}>{(c) => <CommitmentItem key={c.id} c={c} onChange={load} notify={notify} />}</Long></section>; })}
           {list && !list.length && <div className="h-vacio"><b>{filtered ? L("Ninguno con ese filtro", "None with that filter") : L("Nadie debe nada a nadie", "Nobody owes anything")}</b>{filtered && <button type="button" className="h-btn" onClick={() => setFilter({ direction: "", status: "open", person: "", overdue: false, q: "" })}>{L("Quitar el filtro", "Clear the filter")}</button>}</div>}
         </div>
         <aside>

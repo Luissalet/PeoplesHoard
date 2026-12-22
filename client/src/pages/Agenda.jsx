@@ -1,5 +1,6 @@
 // What comes, day by day, and beside it the people it is time to talk to.
 import React, { useEffect, useReducer, useState } from "react";
+import { longList } from "../../../server/hoard-commons/fast.js";
 import { api } from "../api.js";
 import { useApp } from "../App.jsx";
 import { Cara, Dialogo, Menu, Page, Section, useAction } from "../components/ui.jsx";
@@ -10,6 +11,7 @@ import { dateLabel, daysAgoLabel } from "../format.js";
 import { useCopilotContext, useCopilotRefresh } from "../copilot-hooks.js";
 
 const NUDGE_STATUS = { sent: "enviados", nothing: "nada nuevo que enviar", hub_down: "el Hub no contesta; se volverá a intentar", off: "apagados en Ajustes", events_off: "eventos apagados (HOARD_EVENTS=0)" };
+const Long = longList(React);
 const STATES = { planned: "Prevista", done: "Hecha", cancelled: "Cancelada" };
 const REPEAT = { weekly: "cada semana", fortnightly: "cada dos semanas" };
 const WINDOWS = [[7, "7 días"], [14, "14 días"], [30, "30 días"], [90, "90 días"], [365, "Un año"]];
@@ -204,7 +206,7 @@ export default function Agenda() {
       <div className="ag">
         <div>
           {[...groups].map(([key, items]) => (
-            <section key={key} className="dia"><h2 className={key === "late" ? "mal" : ""}>{key === "late" ? L("Sin hacer", "Overdue") : dayName(key, today)}</h2><ul>{items.map(row)}</ul></section>
+            <section key={key} className="dia"><h2 className={key === "late" ? "mal" : ""}>{key === "late" ? L("Sin hacer", "Overdue") : dayName(key, today)}</h2><Long as="ul" items={items}>{row}</Long></section>
           ))}
           {!groups.size && <div className="h-vacio"><b>{L(`Nada en ${days} días`, `Nothing in ${days} days`)}</b><button type="button" className="h-btn" onClick={() => setForm({})}>{L("Nuevo recordatorio", "New reminder")}</button></div>}
           {others.length > 0 && <Archive items={others} busy={busy} onUpdate={update} onRemind={(m) => setForm({ milestone: m })} />}
