@@ -186,16 +186,16 @@ export function iso(value) {
 export const thing = (kind, id, title, more = {}) => ({ ...more, kind, id: String(id), title });
 const src = (source) => (source && typeof source === "object" ? source : /^(https?:\/\/|\/api\/|data:)/.test(String(source)) ? { src: String(source) } : { file: path.resolve(String(source)) });
 export const image = (source, alt = "", { width, height } = {}) => ({ as: "image", ...src(source), alt: String(alt ?? ""), ...(width && height ? { width, height } : {}) });
-export function gallery(images, { total } = {}) {
-  const rows = images.filter(Boolean).map((i) => (typeof i === "object" ? i : image(i)));
-  return { as: "gallery", images: rows.slice(0, MAX_IMAGES).map(({ as, ...rest }) => rest), total: total ?? rows.length };
-}
 /** What a cut block leaves out, kept out of sight beside it for whoever asks for it whole (`?full=1`, to compare it). */
 const WHOLE = Symbol.for("hoard.whole");
 const withRest = (block, rest) => (rest ? Object.defineProperty(block, WHOLE, { value: rest, enumerable: false }) : block);
 const uncut = (block) => (block[WHOLE] ? { ...block, ...block[WHOLE], ...("truncated" in block ? { truncated: false } : {}) } : block);
 export const text = (value, { format = "plain" } = {}) => { const body = String(value ?? ""), long = body.length > MAX_TEXT; return withRest({ as: "text", text: body.slice(0, MAX_TEXT), format: format === "markdown" ? "markdown" : "plain", truncated: long }, long && { text: body.slice(0, 2e6) }); };
 export const code = (value, language = "") => { const body = String(value ?? ""), long = body.length > MAX_TEXT; return withRest({ as: "code", text: body.slice(0, MAX_TEXT), language, truncated: long }, long && { text: body.slice(0, 2e6) }); };
+export function gallery(images, { total } = {}) {
+  const rows = images.filter(Boolean).map((i) => (typeof i === "object" ? i : image(i))).map(({ as, ...rest }) => rest);
+  return withRest({ as: "gallery", images: rows.slice(0, MAX_IMAGES), total: total ?? rows.length }, rows.length > MAX_IMAGES && { images: rows.slice(0, 2000) });
+}
 const cell = (v) => (v === null || v === undefined ? null : typeof v === "number" || typeof v === "boolean" ? v : String(v).slice(0, 300));
 export const table = (columns, rows, { total } = {}) => withRest({ as: "table", columns: columns.map(String), rows: rows.slice(0, MAX_ROWS).map((r) => r.map(cell)), total: total ?? rows.length },
   rows.length > MAX_ROWS && { rows: rows.slice(0, 20000).map((r) => r.map(cell)) });
@@ -219,7 +219,7 @@ export function mesh(source, { sizeMm, image: photo } = {}) {
 export const document = (source, { pages, image: photo } = {}) => ({ as: "document", ...src(source), pages: pages ?? null, ...(photo ? { image: src(photo) } : {}) });
 export const colors = (items) => ({ as: "colors", items: (Array.isArray(items) ? items.map((i) => (typeof i === "string" ? { name: "", value: i } : i)) : Object.entries(items).map(([name, value]) => ({ name, value }))).filter((i) => i.value).slice(0, 48) });
 /** [[label, value]]; a label is { es, en } or a pair ["Importe", "Amount"]. */
-export const facts = (items) => ({ as: "facts", items: items.filter(([, v]) => v !== null && v !== undefined && v !== "").slice(0, MAX_FACTS)
+export const facts = (items) => ({ as: "facts", items: items.map((i) => (Array.isArray(i) ? i : [i.label, i.value])).filter(([, v]) => v !== null && v !== undefined && v !== "").slice(0, MAX_FACTS)
   .map(([label, value]) => ({ label: Array.isArray(label) ? { es: label[0], en: label[1] } : typeof label === "object" ? label : { es: String(label), en: String(label) }, value: String(value).slice(0, 300) })) });
 export const link = (href, title = "", { site, image: photo } = {}) => ({ as: "link", url: String(href), title: String(title || href), ...(site ? { site } : {}), ...(photo ? { image: src(photo) } : {}) });
 export const place = (lat, lon, label = "", { image: photo } = {}) => ({ as: "place", lat: Number(lat), lon: Number(lon), label, ...(photo ? { image: src(photo) } : {}) });
