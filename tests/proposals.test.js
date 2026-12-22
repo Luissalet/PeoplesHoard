@@ -1,6 +1,8 @@
 // Changes proposed on a person's card: nothing is written until it is kept, one by one.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { bootServer } from "./helpers.js";
 import { COMMON_TOOLS } from "../server/hoard-commons/fam-proposals.js";
 
@@ -17,6 +19,35 @@ const propose = (name, args, headers = {}) => s.call("POST", "/api/agent/call", 
 const card = async (id = ana.id) => (await s.call("GET", `/api/people/${id}`)).body;
 const proposal = async (id) => (await s.call("GET", `/api/family/proposals/${id}`)).body;
 const decide = async (id, body) => (await s.call("POST", `/api/family/proposals/${id}/decide`, body)).body;
+
+/** What agents changed, newest first, as the app wrote it down (hoard-commons/fam-undo.js). */
+const written = () => fs.readFileSync(path.join(process.env.PEOPLE_DATA_DIR || s.dataDir, "agent_journal.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).reverse();
+const put = async (body) => (await s.call("POST", "/api/agent/changes/put", body, { Authorization: `Bearer ${s.token}` })).body;
+
+test("a contact and a date that another app leaves are written down with what they changed, and go away whole", async () => {
+  const made = (await s.agent("contact_receive", { contact: { name: "Berta Lago", email: "berta@ejemplo.es" } })).body;
+  const [first] = written();
+  assert.deepEqual([first.tool, first.changes.map((c) => [c.uri, c.op, c.path])], ["contact_receive", [[`hoard://people/person/${made.person.id}`, "insert", ""]]]);
+  await s.agent("contact_receive", { contact: { name: "Berta Lago", email: "berta@ejemplo.es", city: "Vigo" } });
+  assert.deepEqual(written()[0].changes.map((c) => [c.op, c.path, c.before, c.after]), [["set", "location", "", "Vigo"]], "someone already there is changed, not made");
+
+  const { first: date } = (await s.agent("agenda_receive", { item: { title: "Presentar la declaración", deadline: "2027-01-20" }, uri: "hoard://kafka/deadline/a1" })).body;
+  const [line] = written();
+  assert.deepEqual(line.changes.map((c) => [c.uri, c.op, c.path, c.after.due]), [[date.uri, "insert", "", "2027-01-20"]]);
+  await s.agent("reminder_reschedule", { id: date.id, due: "2027-01-22" });
+  assert.deepEqual(written()[0].changes.map((c) => [c.uri, c.path, c.before, c.after]), [[date.uri, "due", "2027-01-20", "2027-01-22"]]);
+  const lines = written().length;
+  await s.agent("agenda_receive", { item: { title: "Presentar la declaración", deadline: "2027-01-22" }, uri: "hoard://kafka/deadline/a1" });
+  assert.equal(written()[0].changes, undefined, "the same date again makes nothing");
+  assert.equal(written().length, lines + 1);
+
+  assert.equal((await put({ uri: date.uri, op: "delete" })).ok, true);
+  assert.equal((await s.call("GET", `/api/agent/changes/thing?uri=${date.uri}`, undefined, { Authorization: `Bearer ${s.token}` })).body.found, false);
+  assert.equal((await put({ uri: date.uri, op: "insert", value: line.changes[0].after })).ok, true);
+  assert.equal((await s.call("GET", `/api/agent/changes/thing?uri=${date.uri}`, undefined, { Authorization: `Bearer ${s.token}` })).body.document.due, "2027-01-20");
+  await put({ uri: `hoard://people/person/${made.person.id}`, op: "delete" });
+  assert.equal((await s.call("GET", `/api/people/${made.person.id}`)).status, 404);
+});
 
 test("the common tools are in the catalogue, marked as such", async () => {
   const { tools } = (await s.call("GET", "/api/agent/tools")).body;

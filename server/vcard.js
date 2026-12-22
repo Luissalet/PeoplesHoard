@@ -202,8 +202,13 @@ function planCard(card, match) {
   };
 }
 
+let touching = () => {};
+/** `fn(personId, created)` hears which person a card is about to change, or has just made: the record of what agents change needs it. */
+export const onCard = (fn) => { touching = fn; };
+
 function applyPlan(plan, card) {
-  if (plan.action === "create") plan.person_id = createPerson(plan.card).id;
+  if (plan.action !== "create") touching(plan.person_id, false);
+  if (plan.action === "create") { plan.person_id = createPerson(plan.card).id; touching(plan.person_id, true); }
   else if (Object.keys(plan.fill).length) updatePerson(plan.person_id, plan.fill);
   for (const alias of plan.aliases) {
     try { addAlias(plan.person_id, alias); } catch { plan.conflicts.push({ ...alias, person_id: null, person_name: "" }); }

@@ -11,6 +11,7 @@ import * as facts from "./facts.js";
 import * as gifts from "./gifts.js";
 import * as personDates from "./person-dates.js";
 import * as reminders from "./reminders.js";
+import { onCard } from "./vcard.js";
 import { db, dataDir, onClose, transaction } from "./db.js";
 import { AFTER, createProposals, MISSING, splitPath } from "./hoard-commons/fam-proposals.js";
 
@@ -76,6 +77,30 @@ export function apply(ref, value) {
   return undefined;
 }
 
+// ------------------------------------------------ a reminder about nobody --
+// One about a person is a line of that person's card. This is the rest, and what another app leaves in the agenda.
+export function loadReminder(id) {
+  const row = reminders.getReminder(id);
+  return row && { text: row.text, due: row.due, kind: row.kind, done: !!row.done, person: row.person_id ?? null };
+}
+
+export function applyReminder(ref, value) {
+  const [field] = ref.parts;
+  if (field === undefined) {
+    if (value === MISSING) { reminders.deleteReminder(ref.id); return; }
+    transaction(() => {
+      const { done, person, ...rest } = value;
+      const made = reminders.createReminder({ ...clean(rest), person_id: person && people.getPerson(person) ? person : null });
+      db().prepare("UPDATE reminders SET id = ? WHERE id = ?").run(ref.id, made.id);
+      if (done) reminders.updateReminder(ref.id, { done });
+    });
+    return;
+  }
+  if (!["text", "due", "kind", "done"].includes(field) || !reminders.updateReminder(ref.id, { [field]: value })) throw missing(`recordatorio ${ref.path}`);
+}
+
+const REMINDER_NAMES = { text: "Texto", due: "Día", kind: "Repetición", done: "Hecho" };
+
 const NAMES = { name: "nombre", nickname: "apodo", circles: "círculos", birthday: "cumpleaños", location: "ubicación", how_met: "cómo os conocisteis", summary: "resumen",
   notes: "notas", contact_every_days: "hablar cada", archived: "archivada", facts: "Dato", aliases: "Contacto", dates: "Fecha", gifts: "Regalo", reminders: "Recordatorio" };
 
@@ -90,7 +115,13 @@ export function label(doc, path) {
 }
 
 /** Which cards a tool call is about: the person it names (an id or a name only one person has) or the one it answers with. */
-function things(_name, args, result) {
+const cardUri = (id) => `hoard://people/person/${id}`;
+const reminderUri = (id) => `hoard://people/reminder/${id}`;
+const aboutNobody = (id) => { const row = id ? reminders.getReminder(String(id)) : null; return row && !row.person_id ? [reminderUri(row.id)] : []; };
+
+function things(name, args, result) {
+  if (name === "agenda_receive") return (result?.items ?? []).filter((i) => i.kind === "reminder" && i.created).map((i) => reminderUri(i.id));
+  if (/reminder/.test(name) && !args.person) { const alone = aboutNobody(args.reminder_id ?? args.id ?? result?.reminder?.id); if (alone.length) return alone; }
   const found = [];
   if (args.person) { const { person } = people.resolvePersonRef(args.person); if (person) found.push(person.id); }
   for (const [name, list] of [["reminder", LISTS.reminders], ["gift", LISTS.gifts], ["date", LISTS.dates]]) {
@@ -100,8 +131,11 @@ function things(_name, args, result) {
   }
   const made = result?.person?.id ?? ["fact", "alias", "date", "gift", "reminder"].map((k) => result?.[k]?.person_id).find(Boolean);
   if (made) found.push(made);
-  return [...new Set(found)].map((id) => `hoard://people/person/${id}`);
+  return [...new Set(found)].map(cardUri);
 }
+
+// Tools that make a whole card or a whole reminder: undoing one takes it away, and never what was already there.
+const CREATES = { upsert_person: (r) => (r.created ? "person" : null), add_reminder: (r) => (r.reminder?.person_id ? null : "reminder"), agenda_receive: "reminder" };
 
 // Synchronous and nothing written but the card. Everything else (contacts, commitments, merges, sends) is stored whole.
 const REHEARSED = ["get_person", "prepare_person_chat", "upsert_person", "add_fact", "add_alias", "add_reminder", "complete_reminder",
@@ -122,7 +156,11 @@ const SAYS = { log_interaction: "Apuntar un contacto", commitment_add: "Apuntar 
 export function peopleProposals(tools) {
   const proposals = createProposals({ app: "people", dataDir: dataDir(), sandbox: (fn) => transaction(fn) });
   proposals.kind("person", { load, apply, label, whole: true, title: (id) => people.getPerson(id)?.name, url: (id) => `/#/personas/${id}` });
-  proposals.tools(tools, { rehearse: REHEARSED, things, says: (name) => SAYS[name] });
+  proposals.kind("reminder", { load: loadReminder, apply: applyReminder, whole: true, label: (doc, path) => (path ? REMINDER_NAMES[path] ?? path : doc?.text || "Recordatorio"),
+    title: (id) => reminders.getReminder(id)?.text, url: (id) => `/#/abrir/reminder/${encodeURIComponent(id)}` });
+  proposals.tools(tools, { rehearse: REHEARSED, things, says: (name) => SAYS[name], creates: CREATES });
+  // A contact that arrives finds its own person: how that card was is known only when it is written.
+  onCard((id, created) => proposals.changes.was(cardUri(id), created ? null : load(id)));
   onClose(() => proposals.close());
   return proposals;
 }

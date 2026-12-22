@@ -16,6 +16,7 @@ CRM personal local (puerto 5182, id `people`): quién es cada persona, qué sabe
 - Las direcciones en el texto guardado usan `/api/family/open` para resolver y abrir en el Hub. La búsqueda `find_people` sigue respondiendo con datos locales. Con `knowledge.backend=shadow`, compara en segundo plano con la memoria central y distingue las respuestas inválidas de las búsquedas sin coincidencias.
 
 - Propuestas: con `proposal_open` (o `X-Hoard-Mode: propose`) los cambios en una ficha esperan aparte hasta que la persona conserva o descarta cada uno. `proposal_ready` las entrega y `proposal_get` dice cómo van. `proposal_decide` y `proposal_undo` son para cuando la persona lo pide.
+- Cambios: cada escritura queda en `agent_journal.jsonl` con su antes y su después (`GET /api/agent/changes`), y la persona la deshace desde el Hub. Un contacto recibido que ya estaba en la agenda solo pierde lo añadido.
 
 ## Qué no puede hacer
 - No lee WhatsApp ni los chats de Faustus por su cuenta: solo lo que Faustus envía. Hoard Link no ofrece leer mensajes de Faustus.
