@@ -56,6 +56,7 @@ La lista de personas queda siempre junto a la ficha abierta. La ficha pone prime
 - La agenda muestra los avisos del resumen y permite enviar al hub los pendientes en el momento.
 
 **Agenda de la familia**
+- Desde el calendario del Hub se mueve o se da por hecho un recordatorio, un compromiso, un plan o un contacto pendiente, y se apunta un recordatorio; el cambio queda aquí.
 - **Hoy** reúne vencidos, tareas del día, fechas señaladas y seguimientos. Desde ahí se crean y completan recordatorios y se aplazan o reactivan contactos.
 - La agenda recibe los hitos que envían otras apps (plazos, citas, revisiones) y devuelve a su origen los cambios hechos aquí. Las citas se buscan por texto y estado, se les cambia inicio y fin, se exportan con horas y enlaces y generan recordatorios con el enlace a su origen.
 - **Compromisos de reuniones**: cada compromiso firme del acta de Talos llega como una sola cita, identificada por la dirección y la clave de origen, y se une al contacto que nombra cuando exactamente un contacto tiene ese nombre o apodo (nunca por parecido). Una petición repetida devuelve el recibo guardado; una fecha o un responsable corregidos cambian la misma cita y el contacto al que va unida. Muestra quién se encarga y la frase de la que sale. Si la mueves o la cierras aquí, vuelve a Talos, que actualiza el acta y el plazo de Kafka. La cita abre el punto exacto del acta.

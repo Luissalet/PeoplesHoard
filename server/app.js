@@ -11,6 +11,7 @@ import { TOOLS, AGENT_INSTRUCTIONS, LINK_HEALTH } from "./agent-tools.js";
 import * as family from "./hoard-link.js";
 import { createGuard, makeAgentRoutes, installSpa, installErrorHandlers } from "./hoard-commons/express.js";
 import { readOrCreateToken, resolveDataDir as commonDataDir } from "./hoard-commons/server.js";
+import { changeAgenda } from "./agenda-change.js";
 import { agendaItems } from "./agenda.js";
 import { installPersonRelated } from "./related.js";
 import { installOpen } from "./hoard-commons/fam-open.js";
@@ -48,7 +49,7 @@ export function createApp({ dataDir, dataDirConfigured = false, serveStatic = tr
       if (name !== LINK_HEALTH) family.recordCall(name, ...details);
     } }).install(app);
   // The family agenda (birthdays, follow-ups, commitments with a day): the hub asks with this app's own token.
-  family.installAgenda(app, (from, to, sphere) => agendaItems(from, to, sphere));
+  family.installAgenda(app, (from, to, sphere) => agendaItems(from, to, sphere), { change: changeAgenda });
   // «Related across the family» on the person card: the question is built here from the stored full name.
   installPersonRelated(app);
   // «Enlaces de la familia»: hoard:// URIs in the notes and the timeline open the exact place in the app that owns them

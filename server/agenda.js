@@ -47,7 +47,7 @@ export function agendaItems(from, to, _sphere = "", { today = todayLocal() } = {
       for (const { date, age } of birthdaysIn(person.birthday, from, to)) {
         items.push({
           id: `people:birthday:${person.id}:${date.slice(0, 4)}`, title: `Cumpleaños de ${person.name}`, start: date, all_day: true, kind: "birthday",
-          priority: "normal", url: personUrl(person.id), detail: age ? `Cumple ${age}` : "",
+          priority: "normal", url: personUrl(person.id), detail: age ? `Cumple ${age}` : "", uri: `hoard://people/person/${person.id}`, busy: false, fixed: { es: "Es su cumpleaños", en: "It is their birthday" },
         });
       }
     }
@@ -59,7 +59,7 @@ export function agendaItems(from, to, _sphere = "", { today = todayLocal() } = {
         const late = daysBetween(due, today);
         items.push({
           id: `people:followup:${person.id}:${last || "never"}`, title: `Hablar con ${person.name}`, start: day, all_day: true, kind: "followup",
-          priority: late > (person.contact_every_days || 0) ? "high" : "normal", url: personUrl(person.id),
+          priority: late > (person.contact_every_days || 0) ? "high" : "normal", url: personUrl(person.id), uri: `hoard://people/person/${person.id}`, can: ["move"],
           detail: person.followup_on ? `Aplazado al ${person.followup_on}`
             : last ? `Último contacto ${last}; quería hablar cada ${person.contact_every_days} días` : `Sin contacto registrado; quería hablar cada ${person.contact_every_days} días`,
         });
@@ -87,7 +87,7 @@ export function agendaItems(from, to, _sphere = "", { today = todayLocal() } = {
   for (const m of milestones) {
     if (m.state !== "planned" || !inRange(localDate(m.start), from, to) || (_sphere && _sphere !== m.scope.sphere)) continue;
     items.push({ id: `people:reminder:${m.id}`, title: m.caption, start: m.start, end: m.end, all_day: false,
-      kind: "appointment", url: publicUrl + milestonePath(m.id), sphere: m.scope.sphere,
+      kind: "appointment", url: publicUrl + milestonePath(m.id), sphere: m.scope.sphere, uri: `hoard://people/reminder/${m.id}`, can: ["move", "time", "done", "rename"],
       details: { key: m.key, original: m.origin } });
   }
   for (const r of listReminders({ done: false, due_before: to })) {
@@ -96,7 +96,8 @@ export function agendaItems(from, to, _sphere = "", { today = todayLocal() } = {
     if (!day || !inRange(day, from, to)) continue;
     const who = r.person_id ? byId.get(r.person_id)?.name : null;
     items.push({ id: `people:reminder:${r.id}`, title: who ? `${r.text} (${who})` : r.text, start: day, all_day: true, kind: "followup",
-      priority: r.due < today ? "high" : "normal", url: r.person_id ? personUrl(r.person_id) : `${publicUrl}/#/agenda`,
+      priority: r.due < today ? "high" : "normal", url: r.person_id ? personUrl(r.person_id) : `${publicUrl}/#/agenda`, uri: `hoard://people/reminder/${r.id}`,
+      can: who ? ["move", "done", "remove"] : ["move", "done", "remove", "rename"],
       detail: r.due < day ? `Era para el ${r.due}` : "" });
   }
 
@@ -108,14 +109,14 @@ export function agendaItems(from, to, _sphere = "", { today = todayLocal() } = {
     items.push({
       id: `people:commitment:${c.id}`, title: c.direction === "i_owe" ? `Debo${who ? ` a ${who}` : ""}: ${c.text}` : `${who || "Alguien"} me debe: ${c.text}`,
       start: day, all_day: true, kind: "deadline", priority: c.direction === "i_owe" ? "high" : "normal",
-      url: markItem(c.person_id ? personUrl(c.person_id) : `${publicUrl}/#/compromisos`, "commitment", c.id),
+      url: markItem(c.person_id ? personUrl(c.person_id) : `${publicUrl}/#/compromisos`, "commitment", c.id), uri: `hoard://people/commitment/${c.id}`, can: ["move", "done"],
       detail: c.due < from || c.overdue ? `Venció el ${c.due}` : (c.source?.quote ? `«${c.source.quote}»`.slice(0, 200) : ""),
     });
   }
   // plans and pending things kept in a context, on their day
   for (const item of agendaContextItems(from, to, { today, baseUrl: publicUrl })) {
     const id = item.id.slice("people:context:".length);
-    items.push({ ...item, url: markItem(item.url, "context-item", id) });
+    items.push({ ...item, url: markItem(item.url, "context-item", id), can: ["move", "done"] });
   }
   return items;
 }

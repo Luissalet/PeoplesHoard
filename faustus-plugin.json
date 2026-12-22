@@ -43,6 +43,9 @@
       "port_env": "PEOPLE_PORT"
     },
     "agenda": true,
+    "agenda_add": [
+      {"kind": "reminder", "label": {"es": "Recordatorio en People", "en": "Reminder in People"}, "words": ["llamar a", "escribir a", "felicitar", "hablar con", "call", "text", "write to"]}
+    ],
     "copilot": {
       "provider": "faustus",
       "contract": "1.0",
