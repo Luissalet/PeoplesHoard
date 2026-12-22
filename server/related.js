@@ -9,6 +9,7 @@ import {
   related, relatedScript, declined, fold, STOPWORDS, RELATED_PATH, OPEN_SUFFIX, SCRIPT_PATH, DEFAULT_LIMIT, MAX_LIMIT,
 } from "./hoard-commons/fam-related.js";
 import { openTarget } from "./hoard-commons/fam-open.js";
+import { installKnown, known, note, PATH as KNOWN_PATH } from "./hoard-commons/fam-known.js";
 import { getPerson } from "./people.js";
 import { personIdOf, personUri, SCOPE } from "./mopple-shadow.js";
 
@@ -46,10 +47,11 @@ export function personOfRequest(query = {}) {
 }
 
 /**
- * GET /api/family/related, /api/family/related/open and /api/family/related.js. Call it before installSpa.
+ * GET /api/family/related, /api/family/related/open and /api/family/related.js, and what the memory already knows about the
+ * person (/api/family/known), asked with the same few words. Call it before installSpa.
  * `ask` / `open` default to the shared package's related() / openTarget() (tests pass fakes only when they must).
  */
-export function installPersonRelated(app, { ask = related, open = openTarget, timeoutS = 5 } = {}) {
+export function installPersonRelated(app, { ask = related, open = openTarget, tell = known, write = note, timeoutS = 5 } = {}) {
   app.get(RELATED_PATH, async (req, res) => {
     res.set("Cache-Control", "no-store");
     const person = personOfRequest(req.query || {});
@@ -75,5 +77,17 @@ export function installPersonRelated(app, { ask = related, open = openTarget, ti
   app.get(SCRIPT_PATH, (req, res) => {
     res.set("Cache-Control", "no-cache").type("application/javascript").send(relatedScript());
   });
+  const body = (req) => (req.body && typeof req.body === "object" ? req.body : {});
+  app.post(KNOWN_PATH, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const { uri, parts, limit, lang } = body(req), person = personOfRequest({ uri });
+    const query = person && !person.archived ? relatedQuery(person) : null;
+    return res.json(query ? await tell({ uri: query.uri, title: query.title, scope: query.scope, parts, limit, lang, timeoutS: 2.5 }) : { ok: false, reason: "declined" });
+  });
+  app.post(`${KNOWN_PATH}/note`, async (req, res) => {
+    const { uri, text } = body(req), person = personOfRequest({ uri });
+    return res.set("Cache-Control", "no-store").json(person && !person.archived ? await write(personUri(person.id), text, { about: person.name }) : { ok: false, reason: "declined" });
+  });
+  installKnown(app, { scope: { ...RELATED_SCOPE } });             // the element's script and settling a figure; the two above win
   return { installed: true, path: RELATED_PATH, script: SCRIPT_PATH };
 }

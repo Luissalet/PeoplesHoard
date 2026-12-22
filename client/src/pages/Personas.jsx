@@ -55,8 +55,8 @@ function Row({ person, on, onOpen, picking, picked, onPick, restore, changes }) 
   const inner = <>
     <Cara person={person} />
     <span className="h-crece"><span className="medio">{person.name}</span>{person.nickname && <span className="t3 f1 apodo">{person.nickname}</span>}</span>
-    {soon !== null && soon <= 14 && <small className="aqui fila cumple" title={soon === 0 ? L("Cumple hoy", "Birthday today") : L(`Cumple en ${soon} días`, `Birthday in ${soon} days`)}><Ic n="regalo" />{soon === 0 ? L("hoy", "today") : `${soon} d`}</small>}
-    {changes > 0 && <small title={L("Lo que propone un agente", "What an agent proposes")}>{changesLabel(changes)}</small>}
+    {soon !== null && soon <= 14 && !changes && <small className="aqui fila cumple" title={soon === 0 ? L("Cumple hoy", "Birthday today") : L(`Cumple en ${soon} días`, `Birthday in ${soon} days`)}><Ic n="regalo" />{soon === 0 ? L("hoy", "today") : `${soon} d`}</small>}
+    {changes > 0 && <small title={L("Lo que propone un agente, por decidir", "What an agent proposes, to decide")}>{changes} {L(changes === 1 ? "cambio" : "cambios", changes === 1 ? "change" : "changes")}</small>}
     {open > 0 && <small className={person.open.overdue ? "mal" : ""} title={`${person.open.i_owe} ${L("le debes", "you owe")}, ${person.open.owed_to_me} ${L("te debe", "they owe")}`}>{open} {L(open === 1 ? "pendiente" : "pendientes", "open")}</small>}
     <small className={`hace ${late ? "mal" : ""}`} title={late ? L(`Querías hablar cada ${person.contact_every_days} días`, `You wanted to talk every ${person.contact_every_days} days`) : L("Desde el último contacto", "Since the last contact")}>{since(person.days_since_contact)}</small>
   </>;

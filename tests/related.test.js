@@ -51,6 +51,22 @@ beforeEach(() => {
   hub.state.open = null;
 });
 
+test("what the memory knows about a person is asked with the same few words, and never about an archived one", async () => {
+  hub.state.tools[`${OWNERS.know}.mopple_known`] = () => ({ ok: true, names: [], facts: [{ text: "Vive cerca del muelle" }], notes: [] });
+  hub.state.tools[`${OWNERS.know}.mopple_note`] = () => ({ ok: true, id: "n1" });
+  const asked = await s.call("POST", "/api/family/known", { uri: personUri(ulpiano.id), title: "Otro título", text: "Nota privadísima", lang: "es" });
+  assert.equal(asked.body.facts[0].text, "Vive cerca del muelle");
+  const [call] = hub.state.calls.filter((c) => c.tool === "mopple_known");
+  assert.equal(call.arguments.title, "Ulpiano Zebraquark");
+  assert.equal(call.arguments.scope.sphere, "personal");
+  assert.ok(!SECRETS.some((secret) => JSON.stringify(call.arguments).includes(secret)) && !JSON.stringify(call.arguments).includes("Otro título"));
+  assert.deepEqual((await s.call("POST", "/api/family/known", { uri: personUri(archived.id) })).body, { ok: false, reason: "declined" });
+  assert.equal((await s.call("POST", "/api/family/known/note", { uri: personUri(ulpiano.id), text: "Le gusta el muelle" })).body.ok, true);
+  assert.equal((await s.call("POST", "/api/family/known/note", { uri: personUri(archived.id), text: "x" })).body.reason, "declined");
+  assert.equal(hub.state.calls.length, 2);
+  assert.equal((await fetch(`${s.base}/api/family/known.js`)).headers.get("content-type").split(";")[0], "application/javascript");
+});
+
 test("the question about a person is only its URI, full name and the personal sphere", () => {
   const q = relatedQuery({ ...ulpiano, notes: "Nota privadísima", summary: "Resumen confidencial" });
   assert.deepEqual(Object.keys(q).sort(), ["scope", "text", "title", "uri"]);
