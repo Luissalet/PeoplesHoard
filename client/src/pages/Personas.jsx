@@ -135,7 +135,7 @@ export default function Personas({ id, mark, circle, archived }) {
         <div className="h-herr">
           <input className="h-campo" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={circle || (archived ? L("Buscar entre las archivadas", "Search archived") : L("Buscar persona", "Search people"))} aria-label={L("Buscar persona", "Search people")}
             onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); list.current?.querySelector("[data-person]")?.focus(); } }} />
-          <button type="button" className="h-btn h-btn-i" onClick={() => setCreating(true)} title={L("Nueva persona", "New person")} aria-label={L("Nueva persona", "New person")}><Ic n="mas" /></button>
+          <button type="button" className="h-btn h-btn-1 h-btn-i" onClick={() => setCreating(true)} title={L("Nueva persona", "New person")} aria-label={L("Nueva persona", "New person")}><Ic n="mas" /></button>
           <Menu items={[
             ...Object.entries(ORDERS).map(([key, label]) => ({ label: L(...label), key: order === key ? "✓" : "", onSelect: () => { setOrder(key); localStorage.setItem("people:order", key); } })),
             null,

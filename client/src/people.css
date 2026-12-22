@@ -87,7 +87,7 @@ details>summary{cursor:pointer;padding:4px 0;list-style:none}details>summary::be
 }
 
 /* Agenda y compromisos: la lista por días y, al lado, las personas */
-.ag{display:grid;grid-template-columns:minmax(0,1fr) 316px;gap:0 32px}
+.ag{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,420px);gap:0 32px}
 .ag>div{min-width:0}
 .dia{padding:12px 0 8px;border-bottom:1px solid var(--hoard-linea-suave)}
 .dia:last-of-type{border-bottom:0}
@@ -96,7 +96,7 @@ details>summary{cursor:pointer;padding:4px 0;list-style:none}details>summary::be
 .apunta.ctx-f{grid-template-columns:minmax(0,1fr) 132px 128px 150px auto}
 .ctx{columns:2;column-gap:32px}.ctx>.sec{break-inside:avoid}
 .h-dialogo textarea.h-campo{max-height:44vh}
-@media (max-width:1240px){.ag{grid-template-columns:minmax(0,1fr) 270px;gap:0 24px}.apunta.ctx-f{grid-template-columns:minmax(0,1fr) auto auto}.apunta.ctx-f>:first-child{grid-column:1/-1}}
+@media (max-width:1240px){.ag{grid-template-columns:minmax(0,1fr) 340px;gap:0 24px}.apunta.ctx-f{grid-template-columns:minmax(0,1fr) auto auto}.apunta.ctx-f>:first-child{grid-column:1/-1}}
 @media (max-width:1020px){.ag{grid-template-columns:minmax(0,1fr)}.ctx{columns:1}}
 @media (max-width:760px){.apunta.ctx-f{grid-template-columns:1fr 1fr}.pagina>.h-herr .h-seg{order:3;flex:1 0 100%}.pagina>.h-herr .h-seg>button{flex:1}}
 
@@ -107,3 +107,4 @@ details>summary{cursor:pointer;padding:4px 0;list-style:none}details>summary::be
 .ajuste{display:flex;align-items:flex-start;gap:12px;padding:6px 0}.ajuste>.h-int{margin-top:2px}.ajuste>.h-campo{flex:none}
 .ajuste-sub{padding:0 0 4px 40px}
 @media (max-width:760px){.lista .h-herr .h-btn-i{min-width:40px;flex:none}.enl:not(.corta){display:inline-block;padding:9px 0;margin:-9px 0}}
+.solo-foco:not(:focus)::placeholder{color:transparent}   /* how to write it, only while writing: at rest it read as a value */

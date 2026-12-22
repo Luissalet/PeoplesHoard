@@ -213,7 +213,7 @@ export default function Agenda() {
         </div>
         <aside>
           <Section title={L("Toca hablar", "Time to talk")}>
-            {report.neglected.length ? <ul>{report.neglected.map((n) => contact(n, L(`${daysAgoLabel(n.days_since_contact)}, querías cada ${n.contact_every_days}`, `${n.days_since_contact} days, you wanted every ${n.contact_every_days}`)))}</ul> : <p className="vac">{L("Nadie", "Nobody")}</p>}
+            {report.neglected.length ? <ul>{report.neglected.map((n) => contact(n, L(`${daysAgoLabel(n.days_since_contact)}, querías cada ${n.contact_every_days} días`, `${n.days_since_contact} days, you wanted every ${n.contact_every_days} days`)))}</ul> : <p className="vac">{L("Nadie", "Nobody")}</p>}
           </Section>
           {cooling.length > 0 && <Section title={L("Hace mucho", "It has been long")}><ul data-testid="agenda-cooling">{cooling.slice(0, 12).map((c) => contact(c, daysAgoLabel(c.days_since_contact)))}</ul>{cooling.length > 12 && <p className="vac">{L(`y ${cooling.length - 12} más`, `and ${cooling.length - 12} more`)}</p>}</Section>}
           {report.deferred_followups.length > 0 && <Section title={L("Aplazadas", "Postponed")}><ul>{report.deferred_followups.map((d) => (
