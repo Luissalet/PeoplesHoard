@@ -23,7 +23,7 @@ export function task(said, work) {
 /** Somebody has just asked for this where there is no page (a voice, a message) and waits for it. */
 export const personTurn = (how, work) => task({ need: "person", turn: Q.newTurn(how, familyStatus().app) }, work);
 /** What goes on after the person has been answered. */
-export const nobody = (work) => { const { turn, need, ...rest } = Q.store.getStore() || {}; return Q.store.run({ ...rest, need: "back" }, work); };
+export const nobody = (work) => { const { turn, need, ...rest } = Q.store.getStore() || {}; return Q.store.run(rest, work); };
 /** The headers of a call to the model with a client of one's own. */
 export const modelHeaders = (said = {}) => Q.headers(said, familyStatus().app);
 
@@ -38,9 +38,25 @@ function understood(headers, where) {
   return out;
 }
 
+/** What the app asks the model with `fetch` goes with who waits for it too, without a line of code: only what goes to the queue. */
+export function watchFetch() {
+  const plain = globalThis.fetch; if (typeof plain !== "function" || plain.hoardModelq) return;
+  const marked = function (input, init) {
+    try {
+      const url = new URL(typeof input === "object" && input && "url" in input ? input.url : input); const base = Q.known();
+      if (base && url.origin === new URL(base).origin && String(init?.method || input?.method || "GET").toUpperCase() === "POST") {
+        const headers = new Headers(init?.headers || input?.headers); if (!headers.has("X-Hoard-App")) for (const [k, v] of Object.entries(modelHeaders())) headers.set(k, v);
+        init = { ...init, headers };
+      }
+    } catch { /* it goes as it was */ }
+    return plain.call(this, input, init);
+  };
+  marked.hoardModelq = true; globalThis.fetch = marked;
+}
+
 /** In front of the app's routes: each request is attended knowing who waits for it, and the page can see what waits and stop it. */
 export function installModelq(app) {
-  app.locals ||= {}; if (app.locals.hoardModelq || typeof app.use !== "function") return; app.locals.hoardModelq = true;
+  app.locals ||= {}; if (app.locals.hoardModelq || typeof app.use !== "function") return; app.locals.hoardModelq = true; watchFetch();
   const answer = (res, status, body) => { res.statusCode = status; res.setHeader("Cache-Control", "no-store"); res.setHeader("Content-Type", "application/json; charset=utf-8"); res.end(JSON.stringify(body)); };
   app.use(function hoardModelq(req, res, next) {
     const where = String(req.originalUrl || req.url || "").split("?")[0];

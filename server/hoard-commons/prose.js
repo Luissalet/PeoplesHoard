@@ -18,6 +18,8 @@ const ALIASES = {
 const LETTER = { F: 2, C: 1, N: 0 };
 const FACTOR = [0.25, 1, 2];
 // What good writers do too: it lowers or raises the score, but no text is called a machine's for these alone.
+/** What only an assistant or its tool leaves in a text: one is enough. */
+const PROOF = new Set(["chat-answer", "chat-trace"]);
 const COMMON = new Set(["triad", "triad-beat", "adverb", "adverbs", "connector", "anaphora", "even", "punchline", "dash", "wordy", "usage", "contrast-only", "contrast-tail", "announce-soft", "gerund-soft",
   "synonyms", "said", "open-mark", "calque-caps", "calque-comma", "title-colon", "dot-join", "bold", "bold-lead", "heads", "emoji", "ui-hype"]);
 const WORD = /[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu;
@@ -207,6 +209,13 @@ export class View {
   spoken(a, b) {
     const middle = Math.floor((a + b) / 2), i = after(this.speech, middle) - 1;
     return i >= 0 && middle < this.speech[i][1];
+  }
+  /** Words of the narrator's that go with a line of dialogue, before it or after it, in the same sentence. */
+  beside(a, b) {
+    const i = after(this.speech, a) - 1, gaps = [];
+    if (i >= 0) gaps.push(this.clean.slice(this.speech[i][1], a));
+    if (i + 1 < this.speech.length) gaps.push(this.clean.slice(b, this.speech[i + 1][0]));
+    return !this.spoken(a, b) && gaps.some((gap) => gap.length <= 60 && !/[.!?;\n]/.test(gap));
   }
   told(s) { return (s.kind === "body" || s.kind === "quote") && !this.spoken(s.start, s.end); }
   back(a, b) { return b > a ? [this.at[a], this.at[b - 1] + 1] : [this.at[a], this.at[a]]; }
@@ -475,7 +484,7 @@ class Reader {
       }
     }
     if (view.speech.length) {
-      const outside = (set) => [...set].flatMap((word) => places.get(word) || []).filter(([, a, b]) => !view.spoken(a, b));
+      const outside = (set) => [...set].flatMap((word) => places.get(word) || []).filter(([, a, b]) => view.beside(a, b));
       const fancy = outside(this.sets.said), plain = outside(this.sets.plain).length;
       if (fancy.length >= 3 && fancy.length > 0.6 * (fancy.length + plain)) for (const [, a, b] of fancy.sort((x, y) => x[1] - y[1])) this.add("said", a, b);
     }
@@ -543,7 +552,7 @@ function judge(reader, found) {
     score = 1 - Math.exp(-Object.values(parts).reduce((a, v) => a + Math.min(v, 12), 0) / 25);
     cut = { mixed: 0.45, machine: 0.75 };
   }
-  const left = found.some((f) => f.group === "chat" && f.grade === 2);
+  const left = found.some((f) => PROOF.has(f.id) && f.grade === 2);      // nobody writes that; an empty slot or an offer, they might
   if (left) score = Math.max(score, 0.97);
   const reasons = Object.entries(parts).filter(([k, v]) => v > 0 && !k.startsWith("~")).sort((x, y) => y[1] - x[1]).slice(0, 5).map(([k]) => k);
   if (words < 60 && !left) return ["short", round(score, 3), reasons];
@@ -658,6 +667,32 @@ export function advice(seen, { lang, limit = 14 } = {}) {
   return lines.join("\n");
 }
 
+const THINGS = [["novel", ["chapter", "writing", "scene", "story", "book"]], ["mail", ["mail", "email", "message", "draft", "letter", "reply"]], ["report", ["report", "document", "minutes"]], ["diary", ["diary", "entry", "journal"]]];
+
+/** The kind of writing of a thing of the family (`hoard://app/type/id`). */
+export function genreOfThing(uri) {
+  const kind = (String(uri ?? "").split("//").slice(1).join("//").split("/")[1] || "").toLowerCase();
+  return THINGS.find(([, kinds]) => kinds.includes(kind))?.[0] ?? "general";
+}
+
+/** For an agent that proposes: what reads as if a machine had written it in the text of its changes (`{n, before, after}`) and was not
+ * there before. A fault is enough; doubts count when there are two kinds of them. */
+export function written(changes, { genre = "general", limit = 10 } = {}) {
+  const faults = [], doubts = [], kinds = new Set(), flat = (value) => value.trim().split(/\s+/u).join(" ");
+  for (const change of changes) {
+    const text = change.after, was = change.before;
+    if (typeof text !== "string" || flat(text).split(" ").length < 8) continue;
+    const old = typeof was === "string" ? flat(was.toLowerCase()) : "", seen = check(text, { genre, min: "check" });
+    for (const f of seen.findings) {
+      const quote = flat(f.quote);
+      if (old && old.includes(quote.toLowerCase())) continue;
+      const shown = quote.length <= 112 ? quote : `${quote.slice(0, 110)}…`, line = seen.lang === "es" ? `[${change.n}] «${shown}»: ${f.hint || f.why}` : `[${change.n}] “${shown}”: ${f.hint || f.why}`;
+      if (f.grade === "fault") faults.push(line); else { doubts.push(line); kinds.add(f.id); }
+    }
+  }
+  return [...new Set([...faults, ...(faults.length || kinds.size > 1 ? doubts : [])])].slice(0, limit);
+}
+
 const loadOf = (seen) => (seen.findings.reduce((n, f) => n + f.weight * FACTOR[GRADES.indexOf(f.grade)], 0) * 1000) / Math.max(seen.words, 40);
 
 /** Check what an agent is about to hand over; with faults, `again(text, advice)` (may be async) writes it once more, at most twice.
@@ -669,12 +704,12 @@ export async function polish(text, again, { genre = "general", lang, voice, trie
   let best = done.text, seen = check(best, options);
   const rounds = [{ round: 0, score: seen.score, faults: seen.counts.fault, checks: seen.counts.check, fixed: done.applied.length }];
   for (let n = 1; n <= Math.max(0, Math.min(2, tries)); n++) {
-    if (["clean", "short"].includes(seen.verdict) && !seen.counts.fault) break;
+    if (["clean", "short"].includes(seen.verdict) && !seen.counts.fault && new Set(seen.findings.filter((f) => f.grade === "check").map((f) => f.id)).size < 2) break;
     const said = advice(seen);
     if (!said) break;
     let next;
     try { next = String((await again(best, said)) || "").trim(); } catch (error) { rounds.push({ round: n, error: String(error?.message || error).slice(0, 200) }); break; }
-    if (!next || !whole(best, next) || next.length < 0.6 * best.length || next.length > 1.6 * best.length) { rounds.push({ round: n, rejected: next && !whole(best, next) ? "facts" : "length" }); continue; }
+    if (!next || !whole(best, next) || next.length < (best.length > 800 ? 0.6 : 0.4) * best.length || next.length > 1.6 * best.length) { rounds.push({ round: n, rejected: next && !whole(best, next) ? "facts" : "length" }); continue; }
     next = fix(next, null, { genre, lang }).text;
     const then = check(next, options), better = then.counts.fault < seen.counts.fault || (then.counts.fault === seen.counts.fault && loadOf(then) < loadOf(seen));
     rounds.push({ round: n, score: then.score, faults: then.counts.fault, checks: then.counts.check, kept: better });
