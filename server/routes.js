@@ -51,6 +51,8 @@ const exportSchema = z.object({
   gift_ideas: z.array(z.record(z.string(), z.any())).optional(),
   person_dates: z.array(z.record(z.string(), z.any())).optional(),
   photos: z.record(z.string(), z.string()).optional(),
+  person_things: z.array(z.record(z.string(), z.any())).optional(),
+  commitment_deliveries: z.array(z.record(z.string(), z.any())).optional(),
   contexts: z.object({
     contexts: z.array(z.record(z.string(), z.any())).optional(),
     items: z.array(z.record(z.string(), z.any())).optional(),
@@ -413,6 +415,7 @@ export function installRoutes(app, { version, dataDirConfigured }) {
       gift_ideas: gifts.listGifts({ status: "all", limit: 1000 }),
       person_dates: ids.flatMap((id) => personDates.listPersonDates(id)),
       contexts: contexts.exportContexts(),
+      ...shared.exportShared(),
       photos: Object.fromEntries(all.filter((p) => p.photo).map((p) => [p.id, photos.photoData(p.id)]).filter(([, v]) => v)),
     });
   });
@@ -469,6 +472,7 @@ export function installRoutes(app, { version, dataDirConfigured }) {
       importedReminders++;
     }
     let importedCommitments = 0;
+    const commitmentMap = new Map();
     for (const c of data.commitments || []) {
       try {
         const personId = c.person_id ? idMap.get(c.person_id) || null : null;
@@ -479,6 +483,7 @@ export function installRoutes(app, { version, dataDirConfigured }) {
           source_ref: source.ref || "", source_quote: source.quote || "", source_at: source.at || null,
         }, { emit: false });
         if (c.status === "done" || c.status === "dropped") commitments.updateCommitment(added.commitment.id, { status: c.status }, { emit: false });
+        commitmentMap.set(c.id, added.commitment.id);
         importedCommitments++;
       } catch {
         // an entry that does not validate is skipped rather than failing the whole import
@@ -507,8 +512,9 @@ export function installRoutes(app, { version, dataDirConfigured }) {
         // an entry that does not validate is skipped rather than failing the whole import
       }
     }
+    const beside = shared.importShared(data, idMap, commitmentMap);
     const importedContexts = data.contexts ? contexts.importContexts(data.contexts, idMap) : { contexts: 0, items: 0 };
-    res.json({ people: importedPeople, aliases: importedAliases, facts: importedFacts, interactions: importedInteractions, reminders: importedReminders, commitments: importedCommitments, gift_ideas: importedGifts, person_dates: importedDates, contexts: importedContexts.contexts, context_items: importedContexts.items });
+    res.json({ people: importedPeople, aliases: importedAliases, facts: importedFacts, interactions: importedInteractions, reminders: importedReminders, commitments: importedCommitments, gift_ideas: importedGifts, person_dates: importedDates, contexts: importedContexts.contexts, context_items: importedContexts.items, person_things: beside.things, commitment_deliveries: beside.deliveries });
   });
 
   // PWA manifest and service worker.

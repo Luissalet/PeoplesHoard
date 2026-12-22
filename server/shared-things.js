@@ -40,6 +40,26 @@ export function noteThing(id, note) {
   return present(db().prepare("SELECT * FROM person_things WHERE id = ?").get(id));
 }
 
+/** What is kept beside each person and the deliveries of their commitments, for the backup; and back, under the ids the people and
+ *  the commitments have now. */
+export const exportShared = () => ({ person_things: db().prepare("SELECT * FROM person_things ORDER BY added_at").all(), commitment_deliveries: db().prepare("SELECT * FROM commitment_deliveries ORDER BY created_at").all() });
+export function importShared(data, people, commitments) {
+  let things = 0, deliveries = 0;
+  for (const t of data.person_things || []) {
+    const personId = people.get(t.person_id), row = thingInput.safeParse(t);
+    if (personId && row.success) things += Number(db().prepare("INSERT OR IGNORE INTO person_things (id, person_id, uri, title, type, note, added_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(uid(), personId, row.data.uri, row.data.title, row.data.type, row.data.note, String(t.added_at || now())).changes);
+  }
+  for (const d of data.commitment_deliveries || []) {
+    const commitmentId = commitments.get(d.commitment_id);
+    if (!commitmentId || !["draft", "sent", "handed"].includes(d.state)) continue;
+    db().prepare("INSERT INTO commitment_deliveries (id, commitment_id, uri, title, type, file, to_address, subject, state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(uid(), commitmentId, ...["uri", "title", "type", "file", "to_address", "subject"].map((k) => String(d[k] ?? "")), d.state, String(d.created_at || now()));
+    deliveries++;
+  }
+  return { things, deliveries };
+}
+
 /**
  * Kept things with what the hub knows of them now (summary, date), and those of other apps where the full name or an e-mail of
  * the person appears. hub: "ok" or "down"; without it, only what is kept here.
