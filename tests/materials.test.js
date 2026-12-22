@@ -73,6 +73,25 @@ test("a photo travels with the contact and the person's revision follows the con
   assert.ok((await ask(`/api/people/${back.items[0].person_id}`)).body.photo);
 });
 
+test("a drawing in SVG is a photo too, with or without a program that turns it into pixels", async () => {
+  const { person } = await callTool("upsert_person", { name: "Delia Roca" });
+  const uri = `hoard://people/person/${person.id}`;
+  const file = path.join(dir, "retrato.svg");
+  fs.writeFileSync(file, '<?xml version="1.0"?>\n<!-- a face -->\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><circle cx="4" cy="4" r="3"/></svg>');
+  const before = process.env.FFMPEG_PATH;
+  process.env.FFMPEG_PATH = path.join(dir, "no-such-program");
+  try { await callTool("person_photo_set", { person: person.id, path: file }); } finally { if (before === undefined) delete process.env.FFMPEG_PATH; else process.env.FFMPEG_PATH = before; }
+  const photo = await fetch(`${base}/api/people/${person.id}/photo`);
+  assert.match(photo.headers.get("content-type"), /^image\/svg\+xml/);
+  assert.match(photo.headers.get("content-security-policy"), /sandbox/);
+  const { formats } = (await ask(`/api/family/things?uri=${encodeURIComponent(uri)}`)).body.things[0];
+  assert.ok(formats.includes("image/svg"));
+  assert.equal((await material(uri, "image/svg")).status, 200);
+  assert.match((await material(uri, "contact/vcf")).body.text.replace(/\r?\n /g, ""), /PHOTO:data:image\/svg\+xml;base64,/);
+  await assert.rejects(async () => { fs.writeFileSync(file, "<html><svg></svg></html>"); const r = await callTool("person_photo_set", { person: person.id, path: file }); if (r.error) throw new Error(r.error); });
+  await callTool("delete_person", { id: person.id });
+});
+
 test("a product becomes a gift idea with its page and its price", async () => {
   const { gift } = await callTool("gift_idea_add", { person: "Berta Lago", product: { name: "Molinillo", url: "https://ejemplo.es/m", price: "39,90 €" } });
   assert.deepEqual([gift.idea, gift.url, gift.budget], ["Molinillo", "https://ejemplo.es/m", 39.9]);

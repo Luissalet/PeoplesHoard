@@ -143,7 +143,8 @@ export function installRoutes(app, { version, dataDirConfigured }) {
   app.get("/api/people/:id/photo", (req, res) => {
     const photo = photos.photoFile(req.params.id);
     if (!photo) return res.status(404).json({ error: "Sin foto.", code: "not_found" });
-    res.set("Cache-Control", "private, max-age=31536000").type(photo.type).sendFile(photo.path, { dotfiles: "allow", cacheControl: false });
+    if (photo.type === "image/svg") res.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox");   // a drawing is only looked at
+    res.set("Cache-Control", "private, max-age=31536000").type(photos.mimeOf(photo.type)).sendFile(photo.path, { dotfiles: "allow", cacheControl: false });
   });
   app.put("/api/people/:id/photo", (req, res) => {
     photos.setPhotoFromData(req.params.id, (req.body || {}).data);

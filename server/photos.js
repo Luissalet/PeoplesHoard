@@ -1,6 +1,6 @@
 // A person's photo: one file per person under <data>/photos, its name in people.photo. It arrives as a data URL (the page
 // crops it to a square first), as a local file (another app's picture) or inside a vCard. What is stored is at most 640 px
-// on its long side when ffmpeg is there; without it the original is kept.
+// on its long side when ffmpeg is there and reads it; without it the original is kept (a drawing in SVG, on most Windows builds).
 import { execFile } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -8,18 +8,19 @@ import path from "node:path";
 import { db, dataDir, now } from "./db.js";
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
-const EXTENSION = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+const EXTENSION = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/svg": "svg" };
 export const PHOTO_TYPES = Object.keys(EXTENSION);
 const MAX_BYTES = 25e6;
 const SIDE = 640;
 
 const folder = () => path.join(dataDir(), "photos");
 
-/** "image/jpeg", "image/png" or "image/webp" by the first bytes; "" for anything else. */
+/** "image/jpeg", "image/png", "image/webp" or "image/svg" by the first bytes; "" for anything else. */
 export function imageType(bytes) {
   if (bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8) return "image/jpeg";
   if (bytes.length > 8 && bytes.readUInt32BE(0) === 0x89504e47) return "image/png";
   if (bytes.length > 12 && bytes.toString("latin1", 0, 4) === "RIFF" && bytes.toString("latin1", 8, 12) === "WEBP") return "image/webp";
+  if (/^\uFEFF?\s*(<\?xml[^>]*>\s*)?((<!--[\s\S]*?-->|<!DOCTYPE[^>]*>)\s*)*<svg[\s>]/i.test(bytes.toString("utf8", 0, 4096))) return "image/svg";
   return "";
 }
 
@@ -40,7 +41,7 @@ export function storePhoto(personId, bytes) {
   const row = db().prepare("SELECT photo FROM people WHERE id = ?").get(personId);
   if (!row) fail("La persona no existe.", 404);
   const type = imageType(bytes);
-  if (!type) fail("La foto tiene que ser JPEG, PNG o WebP.");
+  if (!type) fail("La foto tiene que ser JPEG, PNG, WebP o SVG.");
   if (bytes.length > MAX_BYTES) fail("La foto pesa demasiado (máximo 25 MB).");
   fs.mkdirSync(folder(), { recursive: true });
   const name = `${personId}-${crypto.createHash("sha1").update(bytes).digest("hex").slice(0, 10)}.${EXTENSION[type]}`;
@@ -87,7 +88,10 @@ export function movePhoto(fromId, toId = null) {
   else drop(from);
 }
 
+/** What a browser calls the type of a photo. */
+export const mimeOf = (type) => (type === "image/svg" ? "image/svg+xml" : type);
+
 export const photoData = (personId) => {
   const photo = photoFile(personId);
-  return photo ? `data:${photo.type};base64,${fs.readFileSync(photo.path).toString("base64")}` : "";
+  return photo ? `data:${mimeOf(photo.type)};base64,${fs.readFileSync(photo.path).toString("base64")}` : "";
 };
