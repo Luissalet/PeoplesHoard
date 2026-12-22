@@ -106,3 +106,4 @@ details>summary{cursor:pointer;padding:4px 0;list-style:none}details>summary::be
 .ajustes{max-width:620px}
 .ajuste{display:flex;align-items:flex-start;gap:12px;padding:6px 0}.ajuste>.h-int{margin-top:2px}.ajuste>.h-campo{flex:none}
 .ajuste-sub{padding:0 0 4px 40px}
+@media (max-width:760px){.lista .h-herr .h-btn-i{min-width:40px;flex:none}.enl:not(.corta){display:inline-block;padding:9px 0;margin:-9px 0}}
