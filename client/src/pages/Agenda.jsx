@@ -1,112 +1,239 @@
-// What comes, day by day, and beside it the people it is time to talk to.
 import React, { useEffect, useReducer, useState } from "react";
-import { longList } from "../../../server/hoard-commons/fast.js";
 import { api } from "../api.js";
 import { useApp } from "../App.jsx";
-import { Cara, Dialogo, Menu, Page, Section, useAction } from "../components/ui.jsx";
-import { Ic } from "../components/icons.jsx";
-import { L, locale } from "../lang.js";
+import { Page, Section, Empty, Field, useAction } from "../components/ui.jsx";
 import { FamilyLinks } from "../family-links.js";
-import { dateLabel, daysAgoLabel } from "../format.js";
+import { dateLabel, daysAgoLabel, daysUntilLabel, commitmentDue, DIRECTION_LABELS } from "../format.js";
+
+const NUDGE_STATUS = {
+  sent: "enviados", nothing: "nada nuevo que enviar", hub_down: "el hub no responde; se reintentará", off: "desactivados en Ajustes",
+  events_off: "eventos apagados (HOARD_EVENTS=0)",
+};
+
+/** Whole months or days since: «5 meses», «3 semanas». */
+function sinceWords(days) {
+  if (days < 14) return `${days} ${days === 1 ? "día" : "días"}`;
+  if (days < 60) return `${Math.floor(days / 7)} semanas`;
+  if (days < 365) return `${Math.floor(days / 30)} meses`;
+  return Math.floor(days / 365) === 1 ? "más de un año" : `más de ${Math.floor(days / 365)} años`;
+}
 import { useCopilotContext, useCopilotRefresh } from "../copilot-hooks.js";
 
-const NUDGE_STATUS = { sent: "enviados", nothing: "nada nuevo que enviar", hub_down: "el Hub no contesta; se volverá a intentar", off: "apagados en Ajustes", events_off: "eventos apagados (HOARD_EVENTS=0)" };
-const Long = longList(React);
-const STATES = { planned: "Prevista", done: "Hecha", cancelled: "Cancelada" };
-const REPEAT = { weekly: "cada semana", fortnightly: "cada dos semanas" };
-const WINDOWS = [[7, "7 días"], [14, "14 días"], [30, "30 días"], [90, "90 días"], [365, "Un año"]];
+const DAILY_LABELS = {
+  reminder: "Recordatorio", commitment: "Compromiso", "context-item": "Contexto",
+  birthday: "Cumpleaños", date: "Fecha señalada", followup: "Seguimiento",
+};
 
-const localValue = (value) => { const d = new Date(value); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
-const hour = (value) => new Date(value).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
-const foldText = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-const uriOf = (source) => source.uri + (source.locator ? `#${encodeURIComponent(source.locator)}` : "");
+const milestoneDate = new Intl.DateTimeFormat("es-ES", { dateStyle: "medium", timeStyle: "short" });
+const milestoneStates = { planned: "Previsto", done: "Hecho", cancelled: "Cancelado" };
+const recurrence = { weekly: "Cada semana", fortnightly: "Cada dos semanas" };
 
-/** «Hoy», «Mañana», «jue 24 dic». */
-function dayName(date, today) {
-  const days = Math.round((Date.parse(date) - Date.parse(today)) / 864e5);
-  if (days === 0) return L("Hoy", "Today");
-  if (days === 1) return L("Mañana", "Tomorrow");
-  return new Date(`${date}T12:00:00`).toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short", ...(date.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }) }).replace(/[,.]/g, "").replace(/ de /g, " ");
+function localDateTimeValue(value) {
+  const date = new Date(value);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
-function ReminderForm({ today, item = null, milestone = null, onSave, onClose, busy }) {
-  const [form, setForm] = useState(() => {
-    if (item) return { text: item.text, due: item.due, kind: REPEAT[item.kind] ? item.kind : "custom" };
-    if (!milestone) return { text: "", due: today, kind: "custom" };
-    const before = new Date(milestone.start); before.setDate(before.getDate() - 1);
-    return { text: milestone.caption, due: [localValue(before).slice(0, 10), today].sort().at(-1), kind: "custom" };
-  });
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
-  return (
-    <Dialogo title={item ? L("Editar el recordatorio", "Edit the reminder") : L("Nuevo recordatorio", "New reminder")} onClose={onClose}>
-      <form className="form" onSubmit={async (e) => { e.preventDefault(); if (await onSave({ ...form, ...(milestone && { milestone_id: milestone.id }) })) onClose(); }}>
-        <label className="h-dato"><span>{L("Qué", "What")}</span><input className="h-campo" value={form.text} onChange={set("text")} required autoFocus maxLength={2000} /></label>
-        <label className="h-dato"><span>{L("Día", "Day")}</span><input className="h-campo" type="date" value={form.due} onChange={set("due")} required /></label>
-        <label className="h-dato"><span>{L("Se repite", "Repeats")}</span><select className="h-sel" value={form.kind} onChange={set("kind")}><option value="custom">{L("No", "No")}</option><option value="weekly">{L("Cada semana", "Every week")}</option><option value="fortnightly">{L("Cada dos semanas", "Every two weeks")}</option></select></label>
-        <div className="h-pie"><button type="button" className="h-btn" onClick={onClose}>{L("Cancelar", "Cancel")}</button><button type="submit" className="h-btn h-btn-1" disabled={busy}>{L("Guardar", "Save")}</button></div>
-      </form>
-    </Dialogo>
-  );
+function OriginLink({ source, label = "Origen" }) {
+  const uri = source.uri + (source.locator ? `#${encodeURIComponent(source.locator)}` : "");
+  return <FamilyLinks className="help" text={`${label}: ${uri}`} />;
 }
 
-function MoveForm({ item, onSave, onClose, busy }) {
-  const [move, setMove] = useState({ start: localValue(item.start), end: item.end ? localValue(item.end) : "" });
-  const start = (value) => setMove((f) => { const by = Date.parse(value) - Date.parse(f.start); return { start: value, end: f.end && Number.isFinite(by) ? localValue(Date.parse(f.end) + by) : f.end }; });
-  return (
-    <Dialogo title={L("Mover la cita", "Move the appointment")} onClose={onClose}>
-      <form className="form" onSubmit={async (e) => { e.preventDefault(); if (await onSave({ milestone_start: new Date(move.start).toISOString(), milestone_end: move.end ? new Date(move.end).toISOString() : null })) onClose(); }}>
-        <label className="h-dato"><span>{L("Empieza", "Starts")}</span><input className="h-campo" type="datetime-local" value={move.start} onChange={(e) => start(e.target.value)} required /></label>
-        <label className="h-dato"><span>{L("Acaba", "Ends")}</span><input className="h-campo" type="datetime-local" value={move.end} onChange={(e) => setMove({ ...move, end: e.target.value })} /></label>
-        <div className="h-pie"><button type="button" className="h-btn" onClick={onClose}>{L("Cancelar", "Cancel")}</button><button type="submit" className="h-btn h-btn-1" disabled={busy}>{L("Mover", "Move")}</button></div>
-      </form>
-    </Dialogo>
-  );
-}
-
-/** An appointment another app keeps here: changes go back to it. */
-function Milestone({ item, busy, onUpdate, onRemind, dated = false }) {
-  const [moving, setMoving] = useState(false);
+function MilestoneRow({ item, today, busy, onUpdate, onSaveReminder }) {
+  const [move, setMove] = useState(null);
+  const [reminding, setReminding] = useState(false);
   const delivered = item.delivery?.status === "done" ? item.delivery.result : null;
-  const status = item.delivery?.status, planned = item.state === "planned";
-  return (
-    <li className="h-linea" data-ref={`reminder-${item.id}`} data-hoard-title={item.caption} data-hoard-thing={uriOf({ ...item.origin, ...delivered })}>
-      <input type="checkbox" className="h-cas" checked={item.state === "done"} disabled={busy} onChange={() => onUpdate(item.id, { milestone_state: item.state === "done" ? "planned" : "done" })} aria-label={L(`Marcar «${item.caption}»`, `Mark “${item.caption}”`)} />
-      <span className="crece wrap-anywhere">
-        <span className={item.state === "cancelled" ? "t3 line-through" : ""}>{item.caption}</span>
-        <span className="block t3 f1"><time dateTime={item.start}>{dated ? `${dateLabel(localValue(item.start).slice(0, 10))}, ` : ""}{hour(item.start)}</time>{item.end && <> a <time dateTime={item.end}>{hour(item.end)}</time></>}{item.person && <>, {item.direction === "owed_to_me" ? "se encarga" : "para"} {item.person}</>}{!planned && `, ${STATES[item.state].toLowerCase()}`}</span>
-        {item.quote && <span className="block cita f1 mt-1">«{item.quote}»</span>}
-        <FamilyLinks as="span" className="block t3 f1" text={`${delivered ? "Confirmada en" : "De"} ${uriOf({ ...item.origin, ...delivered })}`} />
-        {(status === "pending" || status === "failed") && <span className="block f1 aqui" role="status">{status === "pending" ? "Falta que lo confirme su app" : item.delivery.retryable ? "Guardado aquí; se volverá a enviar a su app" : "Su app no ha aceptado el cambio"} <button type="button" className="enl" disabled={busy} onClick={() => onUpdate(item.id, { retry_milestone: true })}>Reintentar</button></span>}
-      </span>
-      <Menu className="h-btn h-btn-0 h-btn-s h-btn-i quita" label={L("Opciones", "Options")} items={[
-        ...(planned ? [{ label: L("Mover", "Move"), onSelect: () => setMoving(true) }, { label: L("Cancelar la cita", "Cancel it"), onSelect: () => onUpdate(item.id, { milestone_state: "cancelled" }) }] : [{ label: L("Reabrir", "Reopen"), onSelect: () => onUpdate(item.id, { milestone_state: "planned" }) }]),
-        { label: L("Añadir un recordatorio", "Add a reminder"), onSelect: () => onRemind(item) }]} />
-      {moving && <MoveForm item={item} busy={busy} onClose={() => setMoving(false)} onSave={(patch) => onUpdate(item.id, patch)} />}
-    </li>
-  );
+  const source = { ...item.origin, ...delivered };
+  const status = item.delivery?.status;
+  const retrying = status === "failed" && item.delivery.retryable;
+  const changeStart = (start) => setMove((form) => {
+    const offset = Date.parse(start) - Date.parse(form.start);
+    const end = form.end && Number.isFinite(offset) ? localDateTimeValue(Date.parse(form.end) + offset) : form.end;
+    return { start, end };
+  });
+  return <li className="space-y-1 py-3 text-[13px] wrap-anywhere" data-ref={`reminder-${item.id}`} data-hoard-title={item.caption}>
+    <div className="font-semibold">{item.caption}</div>
+    <div className="help"><time dateTime={item.start}>{milestoneDate.format(new Date(item.start))}</time>
+      {item.end && <> – <time dateTime={item.end}>{milestoneDate.format(new Date(item.end))}</time></>} · {milestoneStates[item.state]}
+    </div>
+    {item.quote && <blockquote className="help m-0">«{item.quote}»</blockquote>}
+    {item.person && <div className="help">{item.direction === "owed_to_me" ? "Se encarga" : "Para"} {item.person}</div>}
+    <OriginLink source={source} label={delivered ? "Confirmado en origen" : "Origen"} />
+    <div className="flex flex-wrap gap-2 pt-1">
+      {item.state === "planned" ? <>
+        <button type="button" className="btn btn-sm" aria-expanded={!!move} onClick={() => {
+          setReminding(false);
+          setMove(move ? null : { start: localDateTimeValue(item.start), end: item.end ? localDateTimeValue(item.end) : "" });
+        }}>Mover cita</button>
+        <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onUpdate(item.id, { milestone_state: "done" })}>Completar</button>
+        <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onUpdate(item.id, { milestone_state: "cancelled" })}>Cancelar cita</button>
+      </> : <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onUpdate(item.id, { milestone_state: "planned" })}>Reabrir</button>}
+      <button type="button" className="btn btn-sm" aria-expanded={reminding} onClick={() => {
+        setMove(null); setReminding(!reminding);
+      }}>Añadir recordatorio</button>
+    </div>
+    {move && <form className="flex flex-wrap items-end gap-2 pt-1" onSubmit={async (event) => {
+      event.preventDefault();
+      const start = new Date(move.start).toISOString();
+      const end = move.end ? new Date(move.end).toISOString() : null;
+      if (await onUpdate(item.id, { milestone_start: start, milestone_end: end })) setMove(null);
+    }}>
+      <Field label="Inicio"><input className="field field-sm max-w-full" type="datetime-local" value={move.start} onChange={(event) => changeStart(event.target.value)} required /></Field>
+      <Field label="Fin (opcional)"><input className="field field-sm max-w-full" type="datetime-local" value={move.end} onChange={(event) => setMove((current) => ({ ...current, end: event.target.value }))} /></Field>
+      <button type="submit" className="btn btn-sm btn-primary" disabled={busy}>Guardar horario</button>
+    </form>}
+    {reminding && <ReminderCapture today={today} milestone={item} busy={busy} onSave={onSaveReminder} onCancel={() => setReminding(false)} />}
+    {(status === "pending" || status === "failed") && <div className="help flex flex-wrap items-center gap-2" role="status">
+      {status === "pending" ? "Pendiente de confirmación en origen." : retrying ? "Cambio guardado. Se reintentará el envío." : "El origen no ha aceptado el cambio."}
+      <button type="button" className="btn-link" disabled={busy} onClick={() => onUpdate(item.id, { retry_milestone: true })}>Reintentar ahora</button>
+    </div>}
+  </li>;
 }
 
-function Archive({ items, ...rest }) {
+const foldMilestoneText = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const arrivalMarker = () => new URLSearchParams(window.location.hash.split("?")[1]).get("marcar");
+
+function MilestoneArchive({ items, today, busy, onUpdate, onSaveReminder }) {
   const [query, setQuery] = useState("");
   const [state, setState] = useState("all");
-  const [arrival, setArrival] = useState(() => new URLSearchParams(window.location.hash.split("?")[1]).get("marcar"));
+  const [arrival, setArrival] = useState(arrivalMarker);
   useEffect(() => {
-    const change = () => setArrival(new URLSearchParams(window.location.hash.split("?")[1]).get("marcar"));
+    const change = () => setArrival(arrivalMarker());
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
-  const words = foldText(query.trim()).split(/\s+/).filter(Boolean);
-  const shown = items.filter((item) => {
+  const words = foldMilestoneText(query.trim()).split(/\s+/).filter(Boolean);
+  const filtered = items.filter((item) => {
     if (arrival === `reminder-${item.id}`) return true;
-    if (state !== "all" && !(state === "unsent" ? ["pending", "failed"].includes(item.delivery?.status) : item.state === state)) return false;
-    const text = foldText([item.caption, item.key, item.origin.uri, item.origin.locator].join(" "));
+    const matchesState = state === "all" || (state === "unsent"
+      ? ["pending", "failed"].includes(item.delivery?.status) : item.state === state);
+    if (!matchesState) return false;
+    const text = foldMilestoneText([item.caption, item.key, item.origin.uri, item.origin.locator].join(" "));
     return words.every((word) => text.includes(word));
   });
+  return <Section className="mb-4" title="Otros hitos de la familia">
+    <div className="mb-2 flex flex-wrap items-end gap-2" role="search" aria-label="Hitos de la familia">
+      <Field label="Buscar otros hitos" className="min-w-0 flex-1 basis-44">
+        <input type="search" className="field field-sm" value={query} onChange={(event) => setQuery(event.target.value)} />
+      </Field>
+      <Field label="Estado del hito">
+        <select className="field field-sm" value={state} onChange={(event) => setState(event.target.value)}>
+          <option value="all">Todos</option>
+          <option value="planned">Previstos</option>
+          <option value="done">Completados</option>
+          <option value="cancelled">Cancelados</option>
+          <option value="unsent">Pendientes de confirmación</option>
+        </select>
+      </Field>
+    </div>
+    {filtered.length ? <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
+      {filtered.map((item) => <MilestoneRow key={item.id} item={item} today={today} busy={busy} onUpdate={onUpdate} onSaveReminder={onSaveReminder} />)}
+    </ul> : <Empty text="Ningún hito coincide con los filtros." />}
+  </Section>;
+}
+
+function ReminderCapture({ today, milestone, busy, onSave, onCancel }) {
+  const [text, setText] = useState(milestone?.caption ?? "");
+  const [kind, setKind] = useState("custom");
+  const [due, setDue] = useState(() => {
+    if (!milestone) return today;
+    const previous = new Date(milestone.start);
+    previous.setDate(previous.getDate() - 1);
+    return [localDateTimeValue(previous).slice(0, 10), today].sort().at(-1);
+  });
   return (
-    <Section title={L("Citas de otras apps", "Appointments of other apps")} aside={<>
-      <input type="search" className="h-campo" style={{ width: 180 }} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={L("Buscar cita", "Search")} aria-label={L("Buscar entre las citas de otras apps", "Search the appointments of other apps")} />
-      <select className="h-sel" style={{ width: 130 }} value={state} onChange={(e) => setState(e.target.value)} aria-label={L("Estado de la cita", "Appointment state")}><option value="all">Todas</option><option value="planned">Previstas</option><option value="done">Hechas</option><option value="cancelled">Canceladas</option><option value="unsent">Sin confirmar</option></select></>}>
-      {shown.length ? <ul>{shown.map((item) => <Milestone key={item.id} item={item} dated {...rest} />)}</ul> : <p className="vac">{L("Ninguna con ese filtro", "None with that filter")}</p>}
+    <form className={`grid items-end gap-2 md:grid-cols-[minmax(0,1fr)_auto_auto_auto] ${milestone ? "pt-2" : "panel mb-4"}`} onSubmit={async (event) => {
+      event.preventDefault();
+      if (await onSave({ text, due, kind, ...(milestone && { milestone_id: milestone.id }) })) onCancel();
+    }}>
+      <Field label="Recordatorio" help={milestone ? undefined : "Puedes pegar un enlace de la familia."}>
+        <input className="field" value={text} onChange={(event) => setText(event.target.value)} required autoFocus />
+      </Field>
+      <Field label="Fecha">
+        <input className="field" type="date" value={due} onChange={(event) => setDue(event.target.value)} required />
+      </Field>
+      <Field label="Repetición">
+        <select className="field" aria-label="Repetición" value={kind} onChange={(event) => setKind(event.target.value)}>
+          <option value="custom">Una vez</option>
+          {Object.entries(recurrence).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </Field>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className="btn btn-primary" disabled={busy}>Guardar recordatorio</button>
+        <button type="button" className="btn" onClick={onCancel}>Cancelar</button>
+      </div>
+    </form>
+  );
+}
+
+function ReminderActions({ item, kind, busy, onComplete, onStopRepeat, onReschedule }) {
+  const [due, setDue] = useState(null);
+  return <div className="space-y-2">
+    <div className="flex flex-wrap items-center gap-2">
+      <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onComplete(item.id, item.due)}>Hecho</button>
+      <button type="button" className="btn btn-sm" aria-expanded={due !== null} onClick={() => setDue(due === null ? item.due : null)}>Cambiar fecha</button>
+      {recurrence[kind] && <button type="button" className="btn-link" disabled={busy} onClick={() => onStopRepeat(item.id)}>Dejar de repetir</button>}
+    </div>
+    {due !== null && <form className="flex flex-wrap items-end gap-2" onSubmit={async (event) => {
+      event.preventDefault();
+      if (await onReschedule(item.id, due)) setDue(null);
+    }}>
+      <Field label="Nueva fecha"><input className="field field-sm" type="date" value={due} onChange={(event) => setDue(event.target.value)} required /></Field>
+      <button type="submit" className="btn btn-sm btn-primary" disabled={busy}>Guardar fecha</button>
+    </form>}
+  </div>;
+}
+
+function ContactActions({ item, busy, onContact, onDefer }) {
+  const [editing, setEditing] = useState(false);
+  const [due, setDue] = useState("");
+  return (
+    <div className="flex flex-wrap items-end gap-2">
+      <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onContact(item.person_id)}>He hablado hoy</button>
+      <button type="button" className="btn btn-sm" aria-expanded={editing} onClick={() => setEditing((open) => !open)}>Aplazar</button>
+      {editing && <form className="flex flex-wrap items-end gap-2" onSubmit={async (event) => {
+        event.preventDefault();
+        if (await onDefer(item.person_id, due)) setEditing(false);
+      }}>
+        <Field label="Retomar el"><input type="date" className="field field-sm" value={due} onChange={(event) => setDue(event.target.value)} required /></Field>
+        <button type="submit" className="btn btn-sm btn-primary" disabled={busy}>Guardar fecha</button>
+      </form>}
+    </div>
+  );
+}
+
+function DailyAgenda({ items, milestones, today, busy, onContact, onDefer, onReminder, onStopRepeat, onReschedule, onCommitment, onMilestone, onSaveReminder }) {
+  return (
+    <Section title="Hoy" className="mb-4">
+      {items.length ? (
+        <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
+          {items.map((item) => {
+            if (item.kind === "milestone") return <MilestoneRow key={item.id} item={milestones.get(item.id)} today={today} busy={busy} onUpdate={onMilestone} onSaveReminder={onSaveReminder} />;
+            const person = item.person_id ? `#/personas/${encodeURIComponent(item.person_id)}` : null;
+            const href = item.kind === "context-item" || item.kind === "commitment"
+              ? `#/abrir/${item.kind}/${encodeURIComponent(item.id)}` : person;
+            return (
+              <li key={`${item.kind}:${item.id}`} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13px]">
+                <div className="min-w-0 wrap-anywhere">
+                  {item.kind === "reminder" ? <FamilyLinks as="span" className="font-semibold" text={item.title} />
+                    : href ? <a href={href} className="btn-link font-semibold">{item.title}</a> : <span className="font-semibold">{item.title}</span>}
+                  <div className="help">
+                    {DAILY_LABELS[item.kind]}
+                    {item.direction && ` · ${DIRECTION_LABELS[item.direction]}`}
+                    {item.person_name && <> · {item.kind === "reminder" && person ? <a href={person} className="btn-link">{item.person_name}</a> : item.person_name}</>}
+                    {item.due && ` · ${dateLabel(item.due)}`}
+                    {recurrence[item.reminder_kind] && ` · ${recurrence[item.reminder_kind]}`}
+                  </div>
+                  {item.origin && <OriginLink source={item.origin} />}
+                </div>
+                {item.kind === "reminder" && <ReminderActions item={item} kind={item.reminder_kind} busy={busy}
+                  onComplete={onReminder} onStopRepeat={onStopRepeat} onReschedule={onReschedule} />}
+                {item.kind === "commitment" && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onCommitment(item.id)}>Cumplido</button>}
+                {item.kind === "followup" && <ContactActions item={item} busy={busy} onContact={onContact} onDefer={onDefer} />}
+              </li>
+            );
+          })}
+        </ul>
+      ) : <Empty text="Nada pendiente para hoy." />}
     </Section>
   );
 }
@@ -115,118 +242,261 @@ export default function Agenda() {
   const { notify } = useApp();
   const [days, setDays] = useState(30);
   const [report, setReport] = useState(null);
-  const [failed, setFailed] = useState(false);
+  const [agendaError, setAgendaError] = useState(false);
   const [nudges, setNudges] = useState(null);
-  const [form, setForm] = useState(null); // { item?, milestone? }
-  const [defer, setDefer] = useState(null);
-  const [version, reload] = useReducer((n) => n + 1, 0);
+  const [capturing, setCapturing] = useState(false);
+  const [nudgesError, setNudgesError] = useState(false);
+  const [agendaVersion, reloadAgenda] = useReducer((version) => version + 1, 0);
+  const [nudgesVersion, reloadNudges] = useReducer((version) => version + 1, 0);
   const [run, busy] = useAction(notify);
 
   useEffect(() => {
-    let live = true;
-    setFailed(false);
-    api.upcoming(days).then((next) => { if (live) setReport(next); }, () => { if (live) setFailed(true); });
-    api.nudges.get().then((next) => { if (live) setNudges(next); }, () => { if (live) setNudges(null); });
-    return () => { live = false; };
-  }, [days, version]);
-  const waiting = report?.milestones?.some((item) => item.delivery?.status === "pending" || (item.delivery?.status === "failed" && item.delivery.retryable));
-  useEffect(() => { if (!waiting) return undefined; const t = setInterval(reload, 1500); return () => clearInterval(t); }, [waiting]);
-  useCopilotRefresh(reload);
-  useEffect(() => { window.addEventListener("people:changed", reload); return () => window.removeEventListener("people:changed", reload); }, []);
+    let active = true;
+    setAgendaError(false);
+    api.upcoming(days).then((next) => {
+      if (active) setReport(next);
+    }, () => {
+      if (active) setAgendaError(true);
+    });
+    return () => { active = false; };
+  }, [days, agendaVersion]);
+  useEffect(() => {
+    let active = true;
+    setNudgesError(false);
+    api.nudges.get().then((pending) => {
+      if (active) setNudges(pending);
+    }, () => {
+      if (active) setNudgesError(true);
+    });
+    return () => { active = false; };
+  }, [nudgesVersion]);
+  const pendingMilestone = report?.milestones?.some((item) => item.delivery?.status === "pending" ||
+    (item.delivery?.status === "failed" && item.delivery.retryable));
+  useEffect(() => {
+    if (!pendingMilestone) return undefined;
+    const timer = setInterval(reloadAgenda, 1500);
+    return () => clearInterval(timer);
+  }, [pendingMilestone]);
+  const load = () => {
+    reloadAgenda();
+    reloadNudges();
+  };
+  useCopilotRefresh(load);
   useCopilotContext(() => ({ view: { days } }));
 
-  const act = async (work, text, undo) => { const out = await run(work); if (out) { notify({ kind: "ok", text: typeof text === "function" ? text(out) : text, ...(undo ? { undo: () => undo(out).then(reload) } : {}) }); reload(); } return !!out; };
-  const talked = (id) => act(() => api.interactions.add(id, { channel: "other", summary: "" }), L("Apuntado", "Noted"), (out) => api.interactions.remove(out.id));
-  const update = async (id, patch) => { const out = await run(() => api.reminders.update(id, patch)); if (out) reload(); return !!out; };
-  const complete = (r) => act(() => api.reminders.update(r.id, { done: true, expected_due: r.due }), (out) => (REPEAT[out.kind] ? `Hecho. El siguiente, el ${dateLabel(out.due)}` : L("Hecho", "Done")), (out) => (REPEAT[out.kind] ? api.reminders.update(r.id, { due: r.due }) : api.reminders.update(r.id, { done: false })));
-
-  if (!report) return <Page title={L("Agenda", "Agenda")}>{failed ? <div className="h-vacio" role="alert"><b>No se ha podido cargar la agenda</b><button type="button" className="h-btn" onClick={reload}>Reintentar</button></div> : <p className="vac" role="status">{L("Cargando", "Loading")}</p>}</Page>;
-
-  const today = report.as_of;
-  const milestones = new Map((report.milestones || []).map((item) => [item.id, item]));
-  const near = (item) => { const at = localValue(item.start).slice(0, 10); return item.state === "planned" && at >= today && (Date.parse(at) - Date.parse(today)) / 864e5 <= days; };
-  const shownToday = new Set(report.daily.filter((i) => i.kind === "milestone").map((i) => i.id));
-  // everything with a day, in one list
-  const entries = [
-    ...report.birthdays.map((b) => ({ key: `b${b.person_id}`, day: b.date, order: 0, icon: "regalo", title: b.name, href: `#/personas/${b.person_id}`, detail: b.turning_age != null ? L(`cumple ${b.turning_age}`, `turns ${b.turning_age}`) : L("cumpleaños", "birthday"), uri: `hoard://people/person/${b.person_id}` })),
-    ...(report.dates || []).map((d) => ({ key: `d${d.id}${d.date}`, day: d.date, order: 0, icon: "agenda", title: d.name, href: `#/personas/${d.person_id}`, detail: `${d.label.toLowerCase()}${d.years ? `, ${d.years} ${d.years === 1 ? "año" : "años"}` : ""}`, uri: `hoard://people/person/${d.person_id}` })),
-    ...report.reminders.filter((r) => !milestones.has(r.id)).map((r) => ({ key: `r${r.id}`, day: r.due, order: 2, reminder: r, uri: `hoard://people/reminder/${r.id}` })),
-    ...(report.commitments || []).map((c) => ({ key: `c${c.id}`, day: c.due, order: 1, commitment: c, uri: `hoard://people/commitment/${c.id}` })),
-    ...(report.plans || []).map((p) => ({ key: `p${p.id}`, day: p.due, order: 1, plan: p, uri: `hoard://people/context-item/${p.id}` })),
-    ...[...milestones.values()].filter((m) => shownToday.has(m.id) || near(m)).map((m) => ({ key: `m${m.id}`, day: localValue(m.start).slice(0, 10), order: 0, at: m.start, milestone: m })),
-  ].filter((e) => e.day);
-  const groups = new Map();
-  for (const e of entries.sort((a, b) => a.day.localeCompare(b.day) || a.order - b.order || String(a.at || "").localeCompare(String(b.at || "")))) {
-    const key = e.day < today ? "late" : e.day;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(e);
-  }
-  const listed = new Set(entries.filter((e) => e.milestone).map((e) => e.milestone.id));
-  const others = [...milestones.values()].filter((m) => !listed.has(m.id));
-  const late = (e) => (e.day < today ? <span className="mal">{dateLabel(e.day)}</span> : null);
-
-  const row = (e) => {
-    if (e.milestone) return <Milestone key={e.key} item={e.milestone} busy={busy} onUpdate={update} onRemind={(m) => setForm({ milestone: m })} />;
-    const thing = { "data-hoard-thing": e.uri, "data-hoard-title": e.title || e.reminder?.text || e.commitment?.text || e.plan?.text, tabIndex: 0 };
-    if (e.reminder) { const r = e.reminder; return (
-      <li key={e.key} className="h-linea" {...thing}>
-        <input type="checkbox" className="h-cas" checked={false} disabled={busy} onChange={() => complete(r)} aria-label={L(`Marcar «${r.text}» como hecho`, `Mark “${r.text}” as done`)} />
-        <span className="crece"><FamilyLinks as="span" className="wrap-anywhere" text={r.text} /><span className="block t3 f1">{late(e)}{late(e) && (r.person_name || REPEAT[r.kind]) ? ", " : ""}{r.person_name && <a className="enl" href={`#/personas/${r.person_id}`}>{r.person_name}</a>}{REPEAT[r.kind] && `${r.person_name ? ", " : ""}${REPEAT[r.kind]}`}{r.origin?.uri && <FamilyLinks as="span" text={` ${uriOf(r.origin)}`} />}</span></span>
-        <Menu className="h-btn h-btn-0 h-btn-s h-btn-i quita" label={L("Opciones", "Options")} items={[{ label: L("Editar", "Edit"), onSelect: () => setForm({ item: r }) }, ...(REPEAT[r.kind] ? [{ label: L("Dejar de repetir", "Stop repeating"), onSelect: () => update(r.id, { kind: "custom" }) }] : []),
-          { label: L("Borrar", "Delete"), danger: true, onSelect: () => act(() => api.reminders.remove(r.id), L("Borrado", "Deleted"), () => api.reminders.addGeneral({ person_id: r.person_id, due: r.due, text: r.text, kind: r.kind })) }]} />
-      </li>); }
-    if (e.commitment) { const c = e.commitment; return (
-      <li key={e.key} className="h-linea" {...thing} data-testid="agenda-commitment">
-        <input type="checkbox" className="h-cas" checked={false} disabled={busy} onChange={() => act(() => api.commitments.update(c.id, { status: "done" }), L("Cumplido", "Fulfilled"), () => api.commitments.update(c.id, { status: "open" }))} aria-label={L(`Marcar «${c.text}» como cumplido`, `Mark “${c.text}” as fulfilled`)} />
-        <span className="crece">{c.text}<span className="block t3 f1">{late(e)}{late(e) && ", "}{c.direction === "i_owe" ? L("se lo debes a", "you owe it to") : L("te lo debe", "owed by")} {c.person_id ? <a className="enl" href={`#/personas/${c.person_id}`}>{c.person_name}</a> : c.person_name || L("alguien", "someone")}</span></span>
-        <a className="h-btn h-btn-0 h-btn-s quita" href={`#/abrir/commitment/${c.id}`}>{L("Ver", "View")}</a>
-      </li>); }
-    if (e.plan) { const p = e.plan; return (
-      <li key={e.key} className="h-linea" {...thing}>
-        <input type="checkbox" className="h-cas" checked={false} disabled={busy} onChange={() => act(() => api.contexts.updateItem(p.id, { status: "done" }), L("Hecho", "Done"), () => api.contexts.updateItem(p.id, { status: "open" }))} aria-label={L(`Marcar «${p.text}» como hecho`, `Mark “${p.text}” as done`)} />
-        <span className="crece">{p.text}<span className="block t3 f1">{late(e)}{late(e) && ", "}<a className="enl" href={`#/contextos/${p.context_id}`}>{p.context_name}</a></span></span>
-      </li>); }
-    return <li key={e.key} className="h-linea" {...thing}><Ic n={e.icon} /><span className="crece"><a className="enl" href={e.href}>{e.title}</a> <span className="t3">{e.detail}</span></span></li>;
+  const talkedToday = async (personId) => {
+    const out = await run(() => api.interactions.add(personId, { channel: "other", summary: "Contacto rápido desde la agenda." }), "Apuntado como hablado hoy.");
+    if (out) load();
   };
-  const contact = (n, text) => (
-    <li key={n.person_id} className="h-linea" data-hoard-thing={`hoard://people/person/${n.person_id}`} data-hoard-title={n.name} tabIndex={0}>
-      <Cara person={{ id: n.person_id, name: n.name, photo: n.photo }} size={28} />
-      <span className="crece"><a className="enl" href={`#/personas/${n.person_id}`}>{n.name}</a><span className="block t3 f1">{text}</span></span>
-      <Menu className="h-btn h-btn-0 h-btn-s h-btn-i quita" label={L("Opciones", "Options")} items={[{ label: L("Aplazar", "Postpone"), onSelect: () => setDefer({ id: n.person_id, name: n.name, due: "" }) }]} />
-      <button type="button" className="h-btn h-btn-s" disabled={busy} onClick={() => talked(n.person_id)}>{L("Ya hemos hablado", "We talked")}</button>
-    </li>
-  );
+  const deferContact = async (personId, date) => {
+    const out = await run(() => api.people.update(personId, { followup_on: date }), date ? "Seguimiento aplazado." : "Seguimiento reactivado.");
+    if (out) load();
+    return !!out;
+  };
+  const completeReminder = async (id, due) => {
+    const out = await run(() => api.reminders.update(id, { done: true, expected_due: due }));
+    if (out) {
+      notify({ kind: "ok", text: recurrence[out.kind] ? `Siguiente recordatorio el ${dateLabel(out.due)}.` : "Recordatorio completado." });
+      load();
+    }
+  };
+  const stopRepeat = async (id) => {
+    const out = await run(() => api.reminders.update(id, { kind: "custom" }), "Repetición desactivada.");
+    if (out) load();
+  };
+  const rescheduleReminder = async (id, due) => {
+    const updated = await run(() => api.reminders.update(id, { due }), `Fecha cambiada al ${dateLabel(due)}.`);
+    if (updated) load();
+    return !!updated;
+  };
+  const saveReminder = async (data) => {
+    const out = await run(() => api.reminders.addGeneral(data), "Recordatorio guardado.");
+    if (out) load();
+    return !!out;
+  };
+  const updateMilestone = async (id, patch) => {
+    const result = await run(() => api.reminders.update(id, patch));
+    if (result) reloadAgenda();
+    return !!result;
+  };
+
+  const sendNudges = async () => {
+    const out = await run(() => api.nudges.send(), null);
+    if (!out) return;
+    notify({ kind: out.result.status === "hub_down" ? "error" : "ok", text: out.result.status === "sent" ? `Avisos enviados al resumen: ${out.result.sent}.` : `Avisos: ${NUDGE_STATUS[out.result.status] || out.result.status}.` });
+    setNudges(out.report);
+  };
+
+  const finishCommitment = async (id) => {
+    const out = await run(() => api.commitments.update(id, { status: "done" }), "Compromiso cumplido.");
+    if (out) load();
+  };
+
+  const agendaFailure = agendaError && <p className="help mb-4" role="status">No se pudo cargar la agenda. <button type="button" className="btn-link" onClick={reloadAgenda}>Reintentar</button></p>;
+  if (!report) return <Page title="Agenda">{agendaFailure || <p className="help" role="status">Cargando la agenda…</p>}</Page>;
+  const dates = report.dates || [];
+  const milestones = new Map((report.milestones || []).map((item) => [item.id, item]));
+  const todayMilestones = new Set(report.daily.filter((item) => item.kind === "milestone").map((item) => item.id));
+  const otherMilestones = [...milestones.values()].filter((item) => !todayMilestones.has(item.id));
   const cooling = report.cooling || [];
+  const commitments = report.commitments || [];
+  const overdueCommitments = commitments.filter((c) => c.overdue);
+  const weekCommitments = commitments.filter((c) => !c.overdue && c.days_until_due <= 7);
+  const laterCommitments = commitments.filter((c) => !c.overdue && c.days_until_due > 7);
+  const commitmentList = (items) => (
+    <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
+      {items.map((c) => (
+        <li key={c.id} className="flex items-start justify-between gap-2 py-2 text-[13px]" data-testid="agenda-commitment">
+          <div>
+            <div>{c.text}</div>
+            <div className="help">
+              {DIRECTION_LABELS[c.direction]}
+              {c.person_name && <> · {c.person_id ? <a href={`#/personas/${c.person_id}`} style={{ color: "var(--accent)" }}>{c.person_name}</a> : c.person_name}</>}
+              {" · "}{commitmentDue(c)}
+            </div>
+          </div>
+          <button type="button" className="btn btn-sm shrink-0" disabled={busy} onClick={() => finishCommitment(c.id)}>Cumplido</button>
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
-    <Page title={L("Agenda", "Agenda")} actions={<>
-      <select className="h-sel" style={{ width: 104 }} value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label={L("Cuántos días", "How many days")}>{WINDOWS.map(([n, label]) => <option key={n} value={n}>{label}</option>)}</select>
-      <a className="h-btn no-m" href="/api/calendar.ics" download="people.ics">{L("Descargar .ics", "Download .ics")}</a>
-      <button type="button" className="h-btn h-btn-1" onClick={() => setForm({})}>{L("Nuevo recordatorio", "New reminder")}</button></>}>
-      <div className="ag">
-        <div>
-          {[...groups].map(([key, items]) => (
-            <section key={key} className="dia"><h2 className={key === "late" ? "mal" : ""}>{key === "late" ? L("Sin hacer", "Overdue") : dayName(key, today)}</h2><Long as="ul" items={items}>{row}</Long></section>
-          ))}
-          {!groups.size && <div className="h-vacio"><b>{L(`Nada en ${days} días`, `Nothing in ${days} days`)}</b><button type="button" className="h-btn" onClick={() => setForm({})}>{L("Nuevo recordatorio", "New reminder")}</button></div>}
-          {others.length > 0 && <Archive items={others} busy={busy} onUpdate={update} onRemind={(m) => setForm({ milestone: m })} />}
+    <Page
+      title="Agenda"
+      description={report.summary}
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn btn-sm btn-primary" aria-expanded={capturing} onClick={() => setCapturing((open) => !open)}>Nuevo recordatorio</button>
+          <select className="field field-sm w-[160px]" value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Ventana de días">
+            <option value={7}>7 días</option>
+            <option value={14}>14 días</option>
+            <option value={30}>30 días</option>
+            <option value={90}>90 días</option>
+            <option value={365}>1 año</option>
+          </select>
+          <a className="btn btn-sm" href="/api/calendar.ics" download="peoples-hoard-calendar.ics">Descargar calendario</a>
         </div>
-        <aside>
-          <Section title={L("Toca hablar", "Time to talk")}>
-            {report.neglected.length ? <ul>{report.neglected.map((n) => contact(n, L(`${daysAgoLabel(n.days_since_contact)}, querías cada ${n.contact_every_days} días`, `${n.days_since_contact} days, you wanted every ${n.contact_every_days} days`)))}</ul> : <p className="vac">{L("Nadie", "Nobody")}</p>}
-          </Section>
-          {cooling.length > 0 && <Section title={L("Hace mucho", "It has been long")}><ul data-testid="agenda-cooling">{cooling.slice(0, 12).map((c) => contact(c, daysAgoLabel(c.days_since_contact)))}</ul>{cooling.length > 12 && <p className="vac">{L(`y ${cooling.length - 12} más`, `and ${cooling.length - 12} more`)}</p>}</Section>}
-          {report.deferred_followups.length > 0 && <Section title={L("Aplazadas", "Postponed")}><ul>{report.deferred_followups.map((d) => (
-            <li key={d.person_id} className="h-linea"><span className="crece"><a className="enl" href={`#/personas/${d.person_id}`}>{d.name}</a><span className="block t3 f1">{L("hasta el", "until")} {dateLabel(d.due)}</span></span>
-              <button type="button" className="h-btn h-btn-s" disabled={busy} onClick={() => act(() => api.people.update(d.person_id, { followup_on: null }), L("Vuelve a avisar", "Reminding again"))}>{L("Retomar ahora", "Resume now")}</button></li>))}</ul></Section>}
-          {nudges && <Section title={L("Avisos en el resumen del día", "Notices in the daily digest")}><p className="t2 f1" data-testid="nudges-status">{nudges.enabled ? L(`${nudges.items.length} hoy, ${nudges.pending} sin enviar`, `${nudges.items.length} today, ${nudges.pending} unsent`) : L("Apagados en Ajustes", "Off in Settings")}{nudges.last_run ? `. ${L("Último envío", "Last sent")}: ${new Date(nudges.last_run.at).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" })}, ${NUDGE_STATUS[nudges.last_run.status] || nudges.last_run.status}` : ""}</p>
-            {nudges.pending > 0 && <button type="button" className="h-btn h-btn-s mt-2" disabled={busy} onClick={async () => { const out = await run(() => api.nudges.send()); if (out) { setNudges(out.report); notify({ kind: out.result.status === "hub_down" ? "error" : "ok", text: out.result.status === "sent" ? `Enviados: ${out.result.sent}` : `Avisos: ${NUDGE_STATUS[out.result.status] || out.result.status}` }); } }}>{L("Enviar ahora", "Send now")}</button>}</Section>}
-        </aside>
+      }
+    >
+      {agendaFailure}
+      {capturing && <ReminderCapture today={report.as_of} busy={busy} onSave={saveReminder} onCancel={() => setCapturing(false)} />}
+      <DailyAgenda items={report.daily} milestones={milestones} today={report.as_of} busy={busy} onContact={talkedToday} onDefer={deferContact}
+        onReminder={completeReminder} onStopRepeat={stopRepeat} onReschedule={rescheduleReminder}
+        onCommitment={finishCommitment} onMilestone={updateMilestone} onSaveReminder={saveReminder} />
+      {otherMilestones.length > 0 && <MilestoneArchive items={otherMilestones} today={report.as_of} busy={busy}
+        onUpdate={updateMilestone} onSaveReminder={saveReminder} />}
+      {report.deferred_followups.length > 0 && <Section className="mb-4" title="Seguimientos aplazados">
+        <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
+          {report.deferred_followups.map((item) => <li key={item.person_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13px]">
+            <div className="min-w-0 wrap-anywhere">
+              <a href={`#/personas/${encodeURIComponent(item.person_id)}`} className="btn-link font-semibold">{item.name}</a>
+              <div className="help">{dateLabel(item.due)}</div>
+            </div>
+            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => deferContact(item.person_id, null)}>Reactivar ahora</button>
+          </li>)}
+        </ul>
+      </Section>}
+      {nudgesError ? (
+        <p className="help mb-4" role="status">No se pudieron cargar los avisos. <button type="button" className="btn-link" onClick={reloadNudges}>Reintentar avisos</button></p>
+      ) : nudges && (
+        <p className="help mb-4 flex flex-wrap items-center gap-x-2" data-testid="nudges-status">
+          <span>Avisos al resumen diario del hub: {nudges.enabled ? `${nudges.items.length} hoy, ${nudges.pending} sin enviar` : "desactivados en Ajustes"}{nudges.last_run ? ` · último envío ${new Date(nudges.last_run.at).toLocaleString("es-ES")} (${NUDGE_STATUS[nudges.last_run.status] || nudges.last_run.status})` : ""}.</span>
+          {nudges.pending > 0 && <button type="button" className="btn-link" onClick={sendNudges} disabled={busy}>Enviar ahora</button>}
+        </p>
+      )}
+      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
+        <Section title="Cumpleaños y fechas">
+          {report.birthdays.length || dates.length ? (
+            <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
+              {report.birthdays.map((b) => (
+                <li key={b.person_id} className="py-2 text-[13px]">
+                  <a href={`#/personas/${b.person_id}`} className="font-semibold" style={{ color: "var(--accent)" }}>{b.name}</a>
+                  <div className="help">{dateLabel(b.date)} · {daysUntilLabel(b.days_until)}{b.turning_age != null ? ` · cumple ${b.turning_age}` : ""}</div>
+                </li>
+              ))}
+              {dates.map((d) => (
+                <li key={`${d.id}:${d.date}`} className="py-2 text-[13px]" data-testid="agenda-date">
+                  <a href={`#/personas/${d.person_id}`} className="font-semibold" style={{ color: "var(--accent)" }}>{d.name}</a> · {d.label}
+                  <div className="help">{dateLabel(d.date)} · {daysUntilLabel(d.days_until)}{d.years ? ` · ${d.years} ${d.years === 1 ? "año" : "años"}` : ""}</div>
+                </li>
+              ))}
+            </ul>
+          ) : <Empty text="Sin cumpleaños ni fechas señaladas en esta ventana." />}
+        </Section>
+
+        <Section title="Recordatorios">
+          {report.reminders.length ? (
+            <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
+              {report.reminders.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-start justify-between gap-2 py-2 text-[13px]">
+                  <div className="min-w-0 wrap-anywhere">
+                    <FamilyLinks as="div" className="wrap-anywhere" text={r.text} />
+                    {r.origin && <OriginLink source={r.origin} />}
+                    <div className="help">
+                      {dateLabel(r.due)}
+                      {recurrence[r.kind] && ` · ${recurrence[r.kind]}`}
+                      {r.person_name && <> · <a href={`#/personas/${r.person_id}`} style={{ color: "var(--accent)" }}>{r.person_name}</a></>}
+                    </div>
+                  </div>
+                  <ReminderActions item={r} kind={r.kind} busy={busy} onComplete={completeReminder} onStopRepeat={stopRepeat} onReschedule={rescheduleReminder} />
+                </li>
+              ))}
+            </ul>
+          ) : <Empty text="Sin recordatorios pendientes." />}
+        </Section>
+
+        <Section title="Abandonados" aside={<span className="help">no hablas desde hace tiempo</span>}>
+          {report.neglected.length ? (
+            <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
+              {report.neglected.map((n) => (
+                <li key={n.person_id} className="flex items-start justify-between gap-2 py-2 text-[13px]">
+                  <div>
+                    <a href={`#/personas/${n.person_id}`} className="font-semibold" style={{ color: "var(--accent)" }}>{n.name}</a>
+                    <div className="help">{daysAgoLabel(n.days_since_contact)} · cadencia {n.contact_every_days}d</div>
+                  </div>
+                  <button type="button" className="btn btn-sm shrink-0" disabled={busy} onClick={() => talkedToday(n.person_id)}>He hablado hoy</button>
+                </li>
+              ))}
+            </ul>
+          ) : <Empty text="Nadie abandonado: vas al día." />}
+        </Section>
+
+        <Section title="Se enfrían" aside={<span className="help">{report.cooling_days ? `más de ${report.cooling_days} días` : "aviso apagado"}</span>}>
+          {cooling.length ? (
+            <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
+              {cooling.slice(0, 12).map((c) => (
+                <li key={c.person_id} className="flex items-start justify-between gap-2 py-2 text-[13px]" data-testid="agenda-cooling">
+                  <div>
+                    <a href={`#/personas/${c.person_id}`} className="font-semibold" style={{ color: "var(--accent)" }}>{c.name}</a>
+                    <div className="help">hace {sinceWords(c.days_since_contact)} que no habláis</div>
+                  </div>
+                  <button type="button" className="btn btn-sm shrink-0" disabled={busy} onClick={() => talkedToday(c.person_id)}>He hablado hoy</button>
+                </li>
+              ))}
+              {cooling.length > 12 && <li className="help py-2">y {cooling.length - 12} más</li>}
+            </ul>
+          ) : <Empty text={report.cooling_days ? "Nadie con quien se esté perdiendo el contacto." : "Activa el aviso en Ajustes."} />}
+        </Section>
       </div>
-      {form && <ReminderForm today={today} item={form.item} milestone={form.milestone} busy={busy} onClose={() => setForm(null)} onSave={(data) => act(() => (form.item ? api.reminders.update(form.item.id, data) : api.reminders.addGeneral(data)), L("Guardado", "Saved"))} />}
-      {defer && <Dialogo title={L(`Aplazar a ${defer.name}`, `Postpone ${defer.name}`)} onClose={() => setDefer(null)}><form className="form" onSubmit={async (e) => { e.preventDefault(); if (await act(() => api.people.update(defer.id, { followup_on: defer.due }), L("Aplazada", "Postponed"), () => api.people.update(defer.id, { followup_on: null }))) setDefer(null); }}>
-        <label className="h-dato"><span>{L("Avisar el", "Remind on")}</span><input type="date" className="h-campo" value={defer.due} min={today} onChange={(e) => setDefer({ ...defer, due: e.target.value })} required autoFocus /></label>
-        <div className="h-pie"><button type="button" className="h-btn" onClick={() => setDefer(null)}>{L("Cancelar", "Cancel")}</button><button type="submit" className="h-btn h-btn-1" disabled={busy}>{L("Aplazar", "Postpone")}</button></div></form></Dialogo>}
+
+      <div className="mt-4">
+        <Section title="Compromisos" aside={<a href="#/compromisos" className="btn-link">Ver todos</a>}>
+          {commitments.length ? (
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div>
+                <h3 className="mb-1 text-[13px] font-semibold">Vencidos <span className="help num">{overdueCommitments.length}</span></h3>
+                {overdueCommitments.length ? commitmentList(overdueCommitments) : <p className="help">Ninguno vencido.</p>}
+              </div>
+              <div>
+                <h3 className="mb-1 text-[13px] font-semibold">Esta semana <span className="help num">{weekCommitments.length}</span></h3>
+                {weekCommitments.length ? commitmentList(weekCommitments) : <p className="help">Nada para los próximos 7 días.</p>}
+                {laterCommitments.length > 0 && <p className="help mt-2">{laterCommitments.length} más dentro de la ventana elegida.</p>}
+              </div>
+            </div>
+          ) : <Empty text="Sin compromisos vencidos ni próximos en esta ventana." action={<a href="#/compromisos" className="btn btn-sm">Ir a Compromisos</a>} />}
+        </Section>
+      </div>
     </Page>
   );
 }

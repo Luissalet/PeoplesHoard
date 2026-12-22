@@ -1,25 +1,23 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { api } from "./api.js";
 import { ItemLoadError, Page, Toast, useAction } from "./components/ui.jsx";
-import { Ic } from "./components/icons.jsx";
-import { L } from "./lang.js";
-import { toggleTheme } from "./theme.js";
-import { installPeopleGestures, openPalette } from "./gestures.js";
 import { useCopilotRefresh } from "./copilot-hooks.js";
 import { FamilyLinks } from "./family-links.js";
 import { dateLabel } from "./format.js";
 import Personas from "./pages/Personas.jsx";
-import InteractionHistory from "./components/InteractionHistory.jsx";
+import Persona from "./pages/Persona.jsx";
 import Agenda from "./pages/Agenda.jsx";
 import Compromisos from "./pages/Compromisos.jsx";
 import Ajustes from "./pages/Ajustes.jsx";
 import Contextos from "./pages/Contextos.jsx";
+import Contexto from "./pages/Contexto.jsx";
 
 const PAGES = [
-  { path: "personas", label: ["Personas", "People"], icon: "personas" },
-  { path: "agenda", label: ["Agenda", "Agenda"], icon: "agenda" },
-  { path: "compromisos", label: ["Compromisos", "Commitments"], icon: "compromisos" },
-  { path: "contextos", label: ["Contextos", "Contexts"], icon: "contextos" },
+  { path: "personas", label: "Personas", icon: "M16 11a3 3 0 100-6 3 3 0 000 6zM8 11a3 3 0 100-6 3 3 0 000 6zM2 20c0-3 3-5 6-5s6 2 6 5M14 15c2.5 0 6 1.5 6 5" },
+  { path: "agenda", label: "Agenda", icon: "M7 3v3M17 3v3M4 9h16M5 6h14a1 1 0 011 1v12a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1z" },
+  { path: "compromisos", label: "Compromisos", icon: "M9 12l2 2 4-4M12 3a9 9 0 100 18 9 9 0 000-18z" },
+  { path: "contextos", label: "Contextos", icon: "M4 5h16M4 12h10M4 19h7M17 15l3 3-3 3" },
+  { path: "ajustes", label: "Ajustes", icon: "M12 8a4 4 0 100 8 4 4 0 000-8zM4 12h2m12 0h2M12 4v2m0 12v2" },
 ];
 
 const AppContext = createContext(null);
@@ -55,7 +53,7 @@ function OpenItem({ kind, id }) {
     return <ItemLoadError missing={error.status === 404} back={back} backLabel={backLabel}
       retry={() => { setError(null); setAttempt((n) => n + 1); }} />;
   }
-  return <p className="h-vacio" role="status">Buscando…</p>;
+  return <p className="help p-8" role="status">Buscando…</p>;
 }
 
 function GeneralReminder({ id }) {
@@ -70,19 +68,18 @@ function GeneralReminder({ id }) {
   }, [id]);
   useEffect(() => { load(); }, [load]);
   if (error) return <ItemLoadError missing={error.status === 404} retry={load} back="#/agenda" backLabel="Volver a la agenda" />;
-  if (!reminder) return <p className="h-vacio" role="status">Buscando…</p>;
+  if (!reminder) return <p className="help p-8" role="status">Buscando…</p>;
   const toggle = async () => {
     const result = await run(() => api.reminders.update(id, { done: !reminder.done }));
     if (result) setReminder(result);
   };
   return (
-    <Page title={L("Recordatorio", "Reminder")}
-      actions={<a href="#/agenda" className="h-btn">Volver a la agenda</a>}>
-      <section className="sec" data-ref={`reminder-${id}`} data-hoard-title={reminder.text}>
-        <p className="t3">{dateLabel(reminder.due)}</p>
+    <Page title="Recordatorio" description={dateLabel(reminder.due)}
+      actions={<a href="#/agenda" className="btn">Volver a la agenda</a>}>
+      <section className="panel" data-ref={`reminder-${id}`} data-hoard-title={reminder.text}>
         <FamilyLinks text={reminder.text} className="wrap-anywhere" />
         <label className="mt-3 flex items-center gap-2">
-          <input type="checkbox" className="h-cas" checked={reminder.done} disabled={busy} onChange={toggle} /> Hecho
+          <input type="checkbox" checked={reminder.done} disabled={busy} onChange={toggle} /> Hecho
         </label>
       </section>
     </Page>
@@ -146,6 +143,14 @@ function useHashRoute() {
   return route;
 }
 
+function Icon({ d }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  );
+}
+
 export default function App() {
   const route = useHashRoute();
   const arrival = useMarkFromRoute(route);
@@ -166,71 +171,53 @@ export default function App() {
   useCopilotRefresh(refresh);   // the assistant finished a turn: the circles and the commitments badge may have changed
 
   const notify = useCallback((message) => setToast(message), []);
-  useEffect(() => { installPeopleGestures(notify, refresh); }, [notify, refresh]);
   const value = useMemo(() => ({ ...(state || {}), ready: !!state, refresh, notify }), [state, refresh, notify]);
 
-  const pending = (state?.commitments?.overdue || 0) + (state?.commitments?.pending_review || 0);
-  const total = state?.people ?? 0;
-  const section = route.query.get("panel") || route.path === "ajustes" ? "" : PAGES.some((p) => p.path === route.path) ? route.path : "personas";
   let content = null;
   if (route.path === "abrir" && route.param && route.sub) content = <OpenItem key={`${route.param}/${route.sub}`} kind={route.param} id={route.sub} />;
+  else if (route.path === "personas" && route.param) content = <Persona key={route.param} id={route.param} mark={mark} />;
   else if (route.path === "agenda" && route.param === "recordatorio" && route.sub) content = <GeneralReminder key={route.sub} id={route.sub} />;
   else if (route.path === "agenda") content = <Agenda />;
   else if (route.path === "compromisos") content = <Compromisos targetId={mark.startsWith("commitment-") ? mark.slice("commitment-".length) : null} />;
-  else if (route.path === "contextos") content = <Contextos id={route.param} mark={mark} />;
+  else if (route.path === "contextos" && route.param) content = <Contexto key={route.param} id={route.param} mark={mark} />;
+  else if (route.path === "contextos") content = <Contextos />;
   else if (route.path === "ajustes") content = <Ajustes />;
-  else if (route.path === "personas" && !route.param && route.query.get("panel") === "historial") content = <InteractionHistory notify={notify} />;
-  else content = <Personas id={route.path === "personas" ? route.param : null} mark={mark} circle={route.query.get("circulo") || ""} archived={route.query.get("ver") === "archivo"} />;
+  else content = <Personas />;
 
   return (
     <AppContext.Provider value={value}>
-      <div className="h-app" data-sin="inspector">
-        <header className="h-barra h-arriba">
-          <span className="marca"><i className="h-canal" />People</span>
-          <button type="button" className="h-btn hacer" onClick={openPalette} aria-label={L("Buscar o hacer", "Search or do")}>
-            <Ic n="buscar" /><span className="crece">{L("Buscar o hacer", "Search or do")}</span><kbd className="h-tecl">Ctrl K</kbd>
-          </button>
-          <button type="button" className="h-btn h-btn-0 h-btn-i" onClick={toggleTheme} title={L("Claro u oscuro", "Light or dark")} aria-label={L("Claro u oscuro", "Light or dark")}><Ic n="tema" /></button>
-          <a href="#/ajustes" className="h-btn h-btn-0 h-btn-i" aria-current={route.path === "ajustes" ? "page" : undefined} title={L("Ajustes", "Settings")} aria-label={L("Ajustes", "Settings")}><Ic n="ajustes" /></a>
-        </header>
-        <aside className="h-lateral h-panel">
-          <nav className="grupo" aria-label={L("Secciones", "Sections")}>
+      <div className="min-h-dvh md:grid md:grid-cols-[224px_minmax(0,1fr)]">
+        <aside className="sticky top-0 z-10 border-b md:h-dvh md:border-b-0 md:border-r" style={{ background: "var(--sidebar)", borderColor: "var(--line)" }}>
+          <div className="flex items-center gap-2 px-4 py-3 md:px-5 md:py-5">
+            <img src="/icon-192.png" alt="" className="h-8 w-8 rounded-md" width="32" height="32" />
+            <div className="leading-tight">
+              <div className="text-[15px] font-semibold">People's Hoard</div>
+              <div className="help text-[11px]">Agenda personal</div>
+            </div>
+          </div>
+          <nav aria-label="Secciones" className="flex gap-1 overflow-x-auto px-3 pb-2 md:flex-col md:px-3">
             {PAGES.map((p) => (
-              <a key={p.path} href={`#/${p.path}`} className="h-fila" aria-current={p.path === section ? "true" : undefined}>
-                <Ic n={p.icon} /><span className="h-crece">{L(...p.label)}</span>
-                {p.path === "compromisos" && pending > 0 && <small className="aqui" data-testid="nav-badge" title={L(`${state.commitments.overdue} vencidos, ${state.commitments.pending_review} por revisar`, `${state.commitments.overdue} overdue, ${state.commitments.pending_review} to review`)}>{pending}</small>}
+              <a key={p.path} href={`#/${p.path}`} className="nav-link shrink-0 text-[13px]" aria-current={p.path === route.path ? "page" : undefined}>
+                <Icon d={p.icon} />
+                {p.label}
+                {p.path === "compromisos" && state?.commitments && (state.commitments.pending_review > 0 || state.commitments.overdue > 0) && (
+                  <span className="chip chip-warn ml-1" data-testid="nav-badge" title={`${state.commitments.overdue} vencidos · ${state.commitments.pending_review} por revisar`}>
+                    {state.commitments.overdue + state.commitments.pending_review}
+                  </span>
+                )}
               </a>
             ))}
           </nav>
-          {state?.circles?.length > 0 && (
-            <div className="grupo" role="group" aria-label={L("Filtrar por círculo", "Filter by circle")}>
-              <h3>{L("Círculos", "Circles")}</h3>
-              {state.circles.map((c) => {
-                const on = route.path === "personas" && route.query.get("circulo") === c.name;
-                return <a key={c.name} href={on ? "#/personas" : `#/personas?circulo=${encodeURIComponent(c.name)}`} className="h-fila" aria-current={on ? "true" : undefined}><span className="h-crece">{c.name}</span><small>{c.count}</small></a>;
-              })}
-            </div>
-          )}
-          <div className="grupo">
-            <a href="#/personas?panel=historial" className="h-fila" aria-current={route.query.get("panel") === "historial" ? "true" : undefined}><Ic n="historial" /><span className="h-crece">{L("Historial", "History")}</span></a>
-            <a href="#/personas?ver=archivo" className="h-fila" aria-current={route.query.get("ver") === "archivo" ? "true" : undefined}><Ic n="archivo" /><span className="h-crece">{L("Archivadas", "Archived")}</span></a>
-          </div>
         </aside>
-        <main className="h-centro">
+        <main className="min-w-0">
           <p className="sr-only" role="status">{arrival}</p>
           {error && (
-            <div className="h-aviso" role="alert"><span className="h-crece">No se pudo cargar el estado: {error}</span><button type="button" className="h-btn h-btn-0 h-btn-s" onClick={refresh}>Reintentar</button></div>
+            <div className="m-4 rounded-md border p-4 text-[13px]" style={{ background: "var(--danger-bg)", color: "var(--danger-ink)", borderColor: "var(--danger-line)" }} role="alert">
+              No se pudo cargar el estado: {error}. <button type="button" className="btn-link" onClick={refresh}>Reintentar</button>
+            </div>
           )}
-          {state ? content : !error && <p className="h-vacio">{L("Cargando", "Loading")}</p>}
+          {state ? content : !error && <p className="help p-8">Cargando…</p>}
         </main>
-        <footer className="h-estado h-barra h-abajo">
-          {state && <span>{total} {total === 1 ? L("persona", "person") : L("personas", "people")}</span>}
-          {state?.commitments && <a href="#/compromisos">{state.commitments.open} {L("compromisos abiertos", "open commitments")}{state.commitments.overdue ? `, ${state.commitments.overdue} ${L("vencidos", "overdue")}` : ""}</a>}
-          {state?.commitments?.pending_review > 0 && <a href="#/compromisos" className="aqui">{state.commitments.pending_review} {L("por revisar", "to review")}</a>}
-        </footer>
-        <nav className="nav-m h-barra h-abajo" aria-label={L("Secciones", "Sections")}>
-          {PAGES.map((p) => <a key={p.path} href={`#/${p.path}`} aria-current={p.path === section ? "page" : undefined}><Ic n={p.icon} />{L(...p.label)}</a>)}
-        </nav>
       </div>
       <Toast message={toast} onClose={() => setToast(null)} />
     </AppContext.Provider>

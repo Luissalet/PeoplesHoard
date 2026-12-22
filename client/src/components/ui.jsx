@@ -1,133 +1,114 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { L } from "../lang.js";
-import { Ic } from "./icons.jsx";
+import React, { useEffect, useRef, useState } from "react";
 
-/** A screen of one column: its name and tools on top, what it holds under them. */
-export function Page({ title, actions, children, familyRef, familyTitle, wide = false }) {
+export function Page({ title, description, actions, children, familyRef, familyTitle, titleAside }) {
   return (
-    <div className="pagina">
-      <header className="h-herr" data-ref={familyRef} data-hoard-title={familyTitle}>
-        <h1 className="corta">{title}</h1>
-        <span className="crece" />
-        {actions}
+    <div className="mx-auto max-w-[1200px] px-4 py-6 sm:px-8 sm:py-9">
+      <header className="mb-6 flex flex-wrap items-start justify-between gap-3" data-ref={familyRef} data-hoard-title={familyTitle}>
+        <div className="min-w-0 wrap-anywhere">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="min-w-0 text-[26px] font-semibold leading-tight sm:text-[30px]">{title}</h1>
+            {titleAside}
+          </div>
+          {description && <p className="help mt-1 max-w-[70ch] text-[13px]">{description}</p>}
+        </div>
+        {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
       </header>
-      <div className="h-rueda">{wide ? children : <div className="hoja-a">{children}</div>}</div>
+      {children}
     </div>
   );
 }
 
 export function ItemLoadError({ missing, retry, back = "#/personas", backLabel = "Volver a Personas" }) {
+  const title = missing ? "Este elemento ya no está" : "No se pudo cargar el elemento";
   return (
-    <div className="h-vacio" role="status">
-      <b>{missing ? "Este elemento ya no está" : "No se pudo cargar el elemento"}</b>
-      <span className="fila">
-        {!missing && <button type="button" className="h-btn" onClick={retry}>Reintentar</button>}
-        <a href={back} className="h-btn">{backLabel}</a>
-      </span>
-    </div>
+    <Page title={title}>
+      <div className="panel flex flex-wrap gap-2" role="status">
+        {!missing && <button type="button" className="btn" onClick={retry}>Reintentar</button>}
+        <a href={back} className="btn">{backLabel}</a>
+      </div>
+    </Page>
   );
 }
 
-export function Section({ title, aside, children, className = "", ...rest }) {
+export function Section({ title, aside, children, className = "" }) {
   return (
-    <section className={`sec ${className}`} {...rest}>
-      {(title || aside) && <header>{title && <h2>{title}</h2>}<span className="crece" />{aside}</header>}
+    <section className={`panel-white ${className}`}>
+      {(title || aside) && (
+        <div className="mb-3 flex items-center justify-between gap-2">
+          {title && <h2 className="text-[17px] font-semibold">{title}</h2>}
+          {aside}
+        </div>
+      )}
       {children}
     </section>
   );
 }
 
-export const Empty = ({ text, action }) => <div className="vac"><p>{text}</p>{action && <div className="mt-2">{action}</div>}</div>;
-
-export function Field({ label, help, children, className = "" }) {
+export function Empty({ text, action }) {
   return (
-    <label className={`block ${className}`}>
-      <span className="etq">{label}</span>
-      {children}
-      {help && <span className="t3 f0 mt-1 block">{help}</span>}
-    </label>
-  );
-}
-
-/** What just happened, five seconds; with `undo`, the way back. */
-export function Toast({ message, onClose }) {
-  useEffect(() => {
-    if (!message) return undefined;
-    const t = setTimeout(onClose, message.undo ? 8000 : 5000);
-    return () => clearTimeout(t);
-  }, [message, onClose]);
-  if (!message) return null;
-  return (
-    <div className="toasts">
-      <div className="h-toast h-suelto" role={message.kind === "error" ? "alert" : "status"}>
-        <span>{message.text}</span>
-        {message.undo && <button type="button" className="h-btn h-btn-0 h-btn-s" onClick={() => { message.undo(); onClose(); }}>{L("Deshacer", "Undo")}</button>}
-        <button type="button" className="h-btn h-btn-0 h-btn-s h-btn-i" onClick={onClose} aria-label={L("Cerrar aviso", "Dismiss")}><Ic n="cerrar" /></button>
-      </div>
+    <div className="rounded-lg border border-dashed p-6 text-center" style={{ borderColor: "var(--field-line)" }}>
+      <p className="help mb-3">{text}</p>
+      {action}
     </div>
   );
 }
 
-/** A dialog over the page: focus stays inside, Esc and the veil close it, and the focus goes back where it was. */
-export function Dialogo({ title, onClose, children, wide = false }) {
-  const ref = useRef(null);
-  useEffect(() => { const d = ref.current; if (!d.open) d.showModal(); return () => { if (d.open) d.close(); }; }, []);
+export function Field({ label, help, children, className = "" }) {
   return (
-    <dialog ref={ref} className="h-dialogo h-suelto" aria-label={title} style={wide ? { width: "min(620px, calc(100vw - 24px))" } : undefined}
-      onCancel={(e) => { e.preventDefault(); onClose(); }} onMouseDown={(e) => { if (e.target === ref.current) { const b = ref.current.getBoundingClientRect(); if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) onClose(); } }}>
-      <h2>{title}</h2>
+    <label className={`block ${className}`}>
+      <span className="label">{label}</span>
       {children}
-    </dialog>
+      {help && <span className="help mt-1 block">{help}</span>}
+    </label>
   );
 }
 
+export function CircleChips({ circles, active, onToggle }) {
+  if (!circles.length) return null;
+  return (
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por círculo">
+      {circles.map((c) => (
+        <button key={c.name} type="button" className="circle-filter" aria-pressed={active === c.name} onClick={() => onToggle(active === c.name ? "" : c.name)}>
+          {c.name} <span className="help num">{c.count}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Toast({ message, onClose }) {
+  useEffect(() => {
+    if (!message) return undefined;
+    const t = setTimeout(onClose, 4000);
+    return () => clearTimeout(t);
+  }, [message, onClose]);
+  if (!message) return null;
+  return (
+    <div className="toast" role={message.kind === "error" ? "alert" : "status"}>
+      {message.text}
+      <button type="button" className="ml-3 underline" onClick={onClose} aria-label="Cerrar aviso">Cerrar</button>
+    </div>
+  );
+}
+
+/** Native <dialog> confirm. Resolves via onConfirm / onCancel. */
 export function ConfirmDialog({ open, title, text, confirmLabel = "Borrar", onConfirm, onCancel }) {
-  if (!open) return null;
+  const ref = useRef(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
   return (
-    <Dialogo title={title} onClose={onCancel}>
-      <p className="t2">{text}</p>
-      <div className="h-pie">
-        <button type="button" className="h-btn" onClick={onCancel} autoFocus>{L("Cancelar", "Cancel")}</button>
-        <button type="button" className="h-btn h-btn-x h-lleno" onClick={onConfirm}>{confirmLabel}</button>
+    <dialog ref={ref} onClose={onCancel} aria-labelledby="confirm-title">
+      <h2 id="confirm-title" className="text-[19px] font-semibold">{title}</h2>
+      <p className="mt-2 text-[13px]" style={{ color: "var(--muted)" }}>{text}</p>
+      <div className="mt-5 flex justify-end gap-2">
+        <button type="button" className="btn" onClick={onCancel}>Cancelar</button>
+        <button type="button" className="btn btn-danger" onClick={onConfirm}>{confirmLabel}</button>
       </div>
-    </Dialogo>
-  );
-}
-
-/** «…» with what does not need to be in sight. items: [{ label, icon?, onSelect, danger?, key? } | null (a line)] */
-export function Menu({ items, label = L("Más acciones", "More actions"), children, className = "h-btn h-btn-0 h-btn-i" }) {
-  const [at, setAt] = useState(null);
-  const button = useRef(null), menu = useRef(null);
-  useLayoutEffect(() => {
-    if (!at || !menu.current) return;
-    const box = menu.current.getBoundingClientRect();
-    const left = Math.max(8, Math.min(at.right - box.width, window.innerWidth - box.width - 8));
-    const top = at.bottom + 4 + box.height > window.innerHeight - 8 ? Math.max(8, at.top - box.height - 4) : at.bottom + 4;
-    Object.assign(menu.current.style, { left: `${left}px`, top: `${top}px`, visibility: "visible" });
-    menu.current.querySelector("button,a")?.focus();
-  }, [at]);
-  const close = () => { setAt(null); button.current?.focus(); };
-  const move = (e) => {
-    const all = [...menu.current.querySelectorAll('[role="menuitem"]')], i = all.indexOf(document.activeElement);
-    if (e.key === "Escape") { e.stopPropagation(); close(); }
-    else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); all[(i + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]?.focus(); }
-    else if (e.key === "Tab") { e.preventDefault(); close(); }
-  };
-  return (
-    <>
-      <button ref={button} type="button" className={className} aria-haspopup="menu" aria-expanded={!!at} aria-label={children ? undefined : label} title={children ? undefined : label}
-        onClick={(e) => { e.stopPropagation(); setAt(at ? null : e.currentTarget.getBoundingClientRect()); }}>{children || <Ic n="puntos" />}</button>
-      {at && <>
-        <div className="menu-v" onMouseDown={close} />
-        <div ref={menu} className="h-menu h-suelto" role="menu" style={{ visibility: "hidden" }} onKeyDown={move}>
-          {items.map((item, i) => !item ? <hr key={i} /> : (
-            <button key={item.label} type="button" role="menuitem" className="h-fila" disabled={item.disabled} onClick={() => { close(); item.onSelect(); }}>
-              {item.icon && <Ic n={item.icon} />}<span className={`h-crece ${item.danger ? "mal" : ""}`}>{item.label}</span>{item.key && <small>{item.key}</small>}
-            </button>
-          ))}
-        </div>
-      </>}
-    </>
+    </dialog>
   );
 }
 
@@ -148,14 +129,4 @@ export function useAction(notify) {
     }
   };
   return [run, busy];
-}
-
-/** A person's face: their photo, or their initials on a plain square. */
-export function Cara({ person, size = 24 }) {
-  const initials = person.name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
-  return (
-    <span className="cara" style={{ width: size, height: size, fontSize: size > 40 ? "var(--hoard-f4)" : "var(--hoard-f0)" }} aria-hidden="true">
-      {person.photo ? <img src={`/api/people/${person.id}/photo?v=${encodeURIComponent(person.photo)}`} alt="" loading="lazy" /> : initials}
-    </span>
-  );
 }
