@@ -7,6 +7,8 @@ import { useCopilotContext, useCopilotRefresh } from "../copilot-hooks.js";
 import DuplicatePeople from "../components/DuplicatePeople.jsx";
 import InteractionHistory from "../components/InteractionHistory.jsx";
 import { VcardImport } from "../components/CrmExtras.jsx";
+import { useProposals, changesLabel, personUri } from "../components/Proposals.jsx";
+import { photoUrl } from "../photo.js";
 
 const blank = { name: "", nickname: "", circles: "", location: "" };
 
@@ -34,12 +36,13 @@ function NewPersonForm({ onSubmit, onCancel, busy }) {
   );
 }
 
-function PersonCard({ person }) {
+function PersonCard({ person, waiting }) {
   const soon = daysUntilBirthday(person.birthday);
   return (
     <a href={`#/personas/${person.id}`} className="card block no-underline" style={{ color: "inherit" }}>
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
+        {person.photo && <img src={photoUrl(person)} alt="" width="40" height="40" loading="lazy" className="h-10 w-10 shrink-0 rounded-full object-cover" />}
+        <div className="min-w-0 flex-1">
           <div className="truncate text-[15px] font-semibold">{person.name}</div>
           {person.nickname && <div className="help truncate">«{person.nickname}»</div>}
         </div>
@@ -54,6 +57,7 @@ function PersonCard({ person }) {
           {person.circles.map((c) => <span key={c} className="chip chip-circle">{c}</span>)}
         </div>
       )}
+      {waiting > 0 && <div className="mt-2"><span className="chip chip-warn">{changesLabel(waiting)}</span></div>}
       <div className="help mt-3 text-[12px]">
         {person.last_contact_at ? `Último contacto ${daysAgoLabel(daysSince(person.last_contact_at))}` : "Sin contacto registrado"}
       </div>
@@ -86,6 +90,23 @@ export default function Personas() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [run, busy] = useAction(notify);
+  const proposals = useProposals();
+  const [proposed, setProposed] = useState([]);
+  const waiting = {};
+  for (const item of proposals || []) {
+    if (!item.uri.startsWith(personUri(""))) continue;
+    const id = item.uri.slice(personUri("").length);
+    waiting[id] = (waiting[id] || 0) + item.counts.pending;
+  }
+  // a person with changes waiting and no card yet is one somebody proposes to add
+  const waitingIds = Object.keys(waiting).sort().join(" ");
+  useEffect(() => {
+    let live = true;
+    Promise.all(waitingIds.split(" ").filter(Boolean).map((id) => api.people.get(id).then(() => null, (e) => (e.status === 404 ? id : null))))
+      .then((ids) => { if (live) setProposed(ids.filter(Boolean)); });
+    return () => { live = false; };
+  }, [waitingIds]);
+  const proposedName = (id) => proposals.find((item) => item.uri === personUri(id))?.title || "Persona nueva";
 
   const load = useCallback(async () => {
     const active = ++request.current;
@@ -153,6 +174,18 @@ export default function Personas() {
           <button type="button" className="btn" onClick={() => { setSelecting(false); setSelected([]); }}>Cancelar</button>
         </div>
       </div>}
+      {proposed.some((id) => waiting[id]) && (
+        <div className="mb-4"><Section title="Personas propuestas">
+          <ul className="divide-y">
+            {proposed.filter((id) => waiting[id]).map((id) => (
+              <li key={id} className="flex items-center justify-between gap-2 py-2 text-[13px]">
+                <a href={`#/personas/${id}`} style={{ color: "var(--accent)" }}>{proposedName(id)}</a>
+                <span className="chip chip-warn">{changesLabel(waiting[id])}</span>
+              </li>
+            ))}
+          </ul>
+        </Section></div>
+      )}
       <Section aside={listStatus === "ready" && <span className="help">{people.length} {people.length === 1 ? "persona" : "personas"}</span>}>
         {listStatus === "loading" ? <p className="help" role="status">Buscando personas…</p> : listStatus === "error" ? (
           <Empty text="No se pudo cargar la lista de personas." action={<button type="button" className="btn btn-sm" onClick={load}>Reintentar</button>} />
@@ -161,7 +194,7 @@ export default function Personas() {
             {people.map((p) => (
               <div key={p.id}>
                 {selecting && <label className="flex items-center gap-2 help mb-2"><input type="checkbox" aria-label={`Seleccionar ${p.name}`} checked={selectedIds.includes(p.id)} onChange={(event) => setSelected((current) => event.target.checked ? [...current, p.id] : current.filter((id) => id !== p.id))} />Seleccionar</label>}
-                <PersonCard person={p} />
+                <PersonCard person={p} waiting={waiting[p.id]} />
                 {p.archived && <button type="button" className="btn btn-sm mt-2" disabled={busy} onClick={() => restore(p.id)}>Recuperar a {p.name}</button>}
               </div>
             ))}

@@ -22,13 +22,13 @@ The app works on its own and exposes the same data to an assistant through MCP. 
 - Gift ideas per person with optional page and budget; a price or stock watcher can be requested from the product-watching app.
 - Archive a person or recover them from their page. **Buscar duplicados** suggests pairs by name similarity or shared e-mail or phone. A matching birthday can raise the score. You can delete a person from their page or merge a pair. A merge combines linked records and fills empty profile fields. It removes duplicate aliases, special dates with the same label and date, and interactions that share a source reference.
 - **Prepárame** offers a written catch-up before seeing someone, with recent conversations, commitments, open reminders, upcoming dates and an opening question. It uses the family model through the hub and falls back to a plain outline.
-- What an agent proposes to change on a card is shown in its place, before and after, and is kept or discarded one by one (**A** keeps, **X** discards, **J** and **K** go through them, **Z** undoes). Nothing is written until then. If you edit something that had a proposal, the proposal goes stale and your edit stays. **Personas** lists the cards with changes waiting, proposed new people included.
+- What an agent proposes to change on a card is listed under **Propuestas** on that card, before and after, and is kept or discarded one by one (**A** keeps, **X** discards, **J** and **K** go through them, **Z** undoes). Nothing is written until then. If you edit something that had a proposal, the proposal goes stale and your edit stays. **Personas** lists the cards with changes waiting, proposed new people included.
 - What an agent wrote at once can be taken back from **Changes** in the Hub: a contact or a reminder it made goes away whole, and a card that was already there only loses what was added to it.
 
 **Things of yours and deliveries**
-- **Things of yours** gathers on the card what you have in common in any app of the family: what you keep yourself (dragged in, or picked from a search across every app) and what the hub finds with the person's full name or e-mail. Each thing stays in its app, shows with the space bar and opens there.
+- **Things of yours** gathers on the card what you have in common in any app of the family: what you keep yourself (picked from a search across every app, or by pasting its address) and what the hub finds with the person's full name or e-mail. Each thing stays in its app and opens there.
 - **Hand over** fulfils a commitment with the promised thing: pick it from any app, convert it to the format asked for when needed, write the mail with it attached and leave it in drafts or send it. **Ask** writes to whoever owes you something. What was handed over stays in the history and, if you tick it, closes the commitment.
-- To fulfil one without mail, tie the delivered thing to the commitment.
+- To fulfil one without mail, use **Cumplido con una cosa** (or **Me lo ha dado**) on the commitment and pick the thing.
 
 **Contexts**
 - One living card per person or per group (the house, the team, the people from the course): gift ideas and wishes, plans with a day, pending and promised things, tastes and places, each with an optional page, budget and day.

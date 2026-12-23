@@ -20,6 +20,7 @@ const qs = (params) => {
 
 export const api = {
   state: () => request("GET", "/api/state"),
+  proposals: (filter) => request("GET", `/api/family/proposals${qs(filter)}`),
   locate: (kind, id) => request("GET", `/api/locate/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`),
   people: {
     duplicates: (filter) => request("GET", `/api/people/duplicates${qs(filter)}`),
@@ -27,6 +28,10 @@ export const api = {
     get: (id) => request("GET", `/api/people/${encodeURIComponent(id)}`),
     brief: (id) => request("GET", `/api/people/${encodeURIComponent(id)}/brief`),
     create: (data) => request("POST", "/api/people", data),
+    things: (id) => request("GET", `/api/people/${id}/things`),
+    keepThing: (id, data) => request("POST", `/api/people/${id}/things`, data),
+    setPhoto: (id, data) => request("PUT", `/api/people/${id}/photo`, { data }),
+    clearPhoto: (id) => request("DELETE", `/api/people/${id}/photo`),
     update: (id, data) => request("PATCH", `/api/people/${id}`, data),
     remove: (id) => request("DELETE", `/api/people/${id}`),
     merge: (keep_id, drop_id) => request("POST", "/api/people/merge", { keep_id, drop_id }),
@@ -90,6 +95,8 @@ export const api = {
     add: (data) => request("POST", "/api/commitments", data),
     update: (id, data) => request("PATCH", `/api/commitments/${id}`, data),
     remove: (id) => request("DELETE", `/api/commitments/${id}`),
+    deliver: (id, body) => request("POST", `/api/commitments/${id}/deliver`, body),
+    settle: (id, body) => request("POST", `/api/commitments/${id}/settle`, body),
     digest: (days) => request("GET", `/api/commitments/digest${qs({ days })}`),
     review: () => request("GET", "/api/commitments/review"),
     resolve: (id, body) => request("POST", `/api/commitments/review/${id}`, body),
@@ -97,6 +104,10 @@ export const api = {
     extract: (text, person_hint) => request("POST", "/api/commitments/extract", { text, person_hint }),
     sync: () => request("GET", "/api/commitments/sync"),
     syncNow: () => request("POST", "/api/commitments/sync"),
+  },
+  things: {
+    search: (q) => request("GET", `/api/things/search${qs({ q })}`),
+    forget: (id) => request("DELETE", `/api/person-things/${id}`),
   },
   gifts: {
     list: (filter) => request("GET", `/api/gifts${qs(filter)}`),

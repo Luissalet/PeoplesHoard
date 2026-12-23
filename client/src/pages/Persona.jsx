@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { changedFields, rebaseForm } from "../copilot-context.js";
 import { useCopilotContext, useCopilotRefresh } from "../copilot-hooks.js";
 import { api } from "../api.js";
@@ -10,6 +10,9 @@ import { DatesSection, PreparePanel } from "../components/CrmExtras.jsx";
 import { daysAgoLabel, birthdayLabel } from "../format.js";
 import { FamilyRelated, familyLanguage } from "../family-related.js";
 import { FamilyLinksOf } from "../family-links.js";
+import { SharedThings } from "../components/SharedThings.jsx";
+import { ProposalsPanel, useProposals, personUri } from "../components/Proposals.jsx";
+import { squarePhoto, photoUrl } from "../photo.js";
 
 function HeaderForm({ person, onSave, onCancel, busy }) {
   const fromPerson = (p) => ({
@@ -134,8 +137,10 @@ function ConversationBrief({ brief }) {
   );
 }
 
-export default function Persona({ id, mark }) {
+export default function Persona({ id, mark, proposal }) {
   const { notify } = useApp();
+  const proposals = useProposals(personUri(id));
+  const photoInput = useRef(null);
   const [person, setPerson] = useState(null);
   const [brief, setBrief] = useState(null);
   const [editing, setEditing] = useState(false);
@@ -161,6 +166,15 @@ export default function Persona({ id, mark }) {
     ...(person && notesDraft !== null ? [{ kind: "person-notes", object_id: person.id, dirty: notesDraft !== person.notes, fields: { notes: notesDraft } }] : []),
   ] }));
 
+  // a person somebody proposes to add has no card yet: what would be written is what there is to see
+  if (error?.status === 404 && proposals === null) return <p className="help p-8">Cargando…</p>;
+  if (error?.status === 404 && proposals.length) {
+    return (
+      <Page title={proposals[0].title || "Persona nueva"} description="Persona nueva, por decidir" actions={<a href="#/personas" className="btn">Volver a Personas</a>}>
+        <ProposalsPanel uri={personUri(id)} found={proposals} onApplied={load} />
+      </Page>
+    );
+  }
   if (error) return <ItemLoadError missing={error.status === 404} retry={load} />;
   if (!person) return <p className="help p-8">Cargando…</p>;
 
@@ -192,6 +206,12 @@ export default function Persona({ id, mark }) {
     setConfirmingDelete(false);
     if (await run(() => api.people.remove(id), "Persona borrada.")) window.location.hash = "#/personas";
   };
+  const choosePhoto = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (file && await run(async () => api.people.setPhoto(id, await squarePhoto(file)), "Foto guardada.")) load();
+  };
+  const removePhoto = async () => { if (await run(() => api.people.clearPhoto(id), "Foto quitada.")) load(); };
   // the person's living card (ideas, plans, pending things): created the first time it is opened
   const openContext = async () => {
     const card = await run(() => api.contexts.ofPerson(id));
@@ -205,6 +225,7 @@ export default function Persona({ id, mark }) {
         <span>
           <a href="#/personas" className="btn-link mr-2 text-[13px]" style={{ color: "var(--supporting-ink)" }}>← Personas</a>
           <br className="sm:hidden" />
+          {person.photo && <img src={photoUrl(person)} alt={`Foto de ${person.name}`} width="56" height="56" className="mr-3 inline-block h-14 w-14 rounded-full object-cover align-middle" data-testid="person-photo" />}
           {person.name}
         </span>
       }
@@ -223,6 +244,9 @@ export default function Persona({ id, mark }) {
             <button type="button" className="btn" onClick={() => { setRelatedCount(0); setEditing(true); }}>Editar datos</button>
             <button type="button" className="btn" disabled={busy} title="Ideas de regalo, planes con fecha, pendientes, gustos y lugares de esta persona" onClick={openContext}>Contexto</button>
             <button type="button" className="btn" disabled={busy} title="Nombre, apodo, teléfonos, correos, cumpleaños, ubicación y círculos guardados" onClick={() => run(() => api.people.downloadVcard([id]), "Contacto descargado en vCard.")}>Descargar .vcf</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => photoInput.current.click()}>{person.photo ? "Cambiar foto" : "Poner foto"}</button>
+            {person.photo && <button type="button" className="btn" disabled={busy} onClick={removePhoto}>Quitar foto</button>}
+            <input ref={photoInput} type="file" accept="image/*" className="hidden" onChange={choosePhoto} aria-label="Foto" />
             <button type="button" className="btn" onClick={() => setMerging((v) => !v)} aria-expanded={merging}>Fusionar</button>
             <button type="button" className="btn" onClick={toggleArchive}>{person.archived ? "Recuperar" : "Archivar"}</button>
             <button type="button" className="btn btn-danger" onClick={() => setConfirmingDelete(true)}>Borrar</button>
@@ -244,6 +268,8 @@ export default function Persona({ id, mark }) {
       {merging && <MergePanel person={person} onDone={() => { setMerging(false); load(); }} notify={notify} />}
 
       {preparing && <div className="mb-4"><PreparePanel person={person} notify={notify} onClose={() => setPreparing(false)} /></div>}
+
+      <ProposalsPanel uri={personUri(id)} found={proposals} focus={!!proposal} onApplied={load} />
 
       <div className="mb-4"><ConversationBrief brief={brief} /></div>
 
@@ -288,6 +314,8 @@ export default function Persona({ id, mark }) {
         <Section title="Línea de tiempo"><InteractionsSection person={person} reload={load} notify={notify} /></Section>
         <Section title="Recordatorios"><RemindersSection person={person} reload={load} notify={notify} /></Section>
       </div>
+
+      <div className="mt-4"><SharedThings person={person} notify={notify} /></div>
 
       {!editing && <FamilyRelated person={person} onCount={setRelatedCount} />}
 

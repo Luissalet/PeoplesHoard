@@ -11,6 +11,7 @@ import Compromisos from "./pages/Compromisos.jsx";
 import Ajustes from "./pages/Ajustes.jsx";
 import Contextos from "./pages/Contextos.jsx";
 import Contexto from "./pages/Contexto.jsx";
+import { ProposalsPanel, useProposals, reminderUri } from "./components/Proposals.jsx";
 
 const PAGES = [
   { path: "personas", label: "Personas", icon: "M16 11a3 3 0 100-6 3 3 0 000 6zM8 11a3 3 0 100-6 3 3 0 000 6zM2 20c0-3 3-5 6-5s6 2 6 5M14 15c2.5 0 6 1.5 6 5" },
@@ -61,12 +62,20 @@ function GeneralReminder({ id }) {
   const [reminder, setReminder] = useState(null);
   const [error, setError] = useState(null);
   const [run, busy] = useAction(notify);
+  const proposals = useProposals(reminderUri(id));
   const load = useCallback(async () => {
     setError(null);
     try { setReminder(await api.reminders.get(id)); }
     catch (failure) { setError(failure); }
   }, [id]);
   useEffect(() => { load(); }, [load]);
+  if (error?.status === 404 && proposals?.length) {
+    return (
+      <Page title={proposals[0].title || "Recordatorio"} actions={<a href="#/agenda" className="btn">Volver a la agenda</a>}>
+        <ProposalsPanel uri={reminderUri(id)} found={proposals} onApplied={load} />
+      </Page>
+    );
+  }
   if (error) return <ItemLoadError missing={error.status === 404} retry={load} back="#/agenda" backLabel="Volver a la agenda" />;
   if (!reminder) return <p className="help p-8" role="status">Buscando…</p>;
   const toggle = async () => {
@@ -76,6 +85,7 @@ function GeneralReminder({ id }) {
   return (
     <Page title="Recordatorio" description={dateLabel(reminder.due)}
       actions={<a href="#/agenda" className="btn">Volver a la agenda</a>}>
+      <ProposalsPanel uri={reminderUri(id)} found={proposals} onApplied={load} />
       <section className="panel" data-ref={`reminder-${id}`} data-hoard-title={reminder.text}>
         <FamilyLinks text={reminder.text} className="wrap-anywhere" />
         <label className="mt-3 flex items-center gap-2">
@@ -175,7 +185,7 @@ export default function App() {
 
   let content = null;
   if (route.path === "abrir" && route.param && route.sub) content = <OpenItem key={`${route.param}/${route.sub}`} kind={route.param} id={route.sub} />;
-  else if (route.path === "personas" && route.param) content = <Persona key={route.param} id={route.param} mark={mark} />;
+  else if (route.path === "personas" && route.param) content = <Persona key={route.param} id={route.param} mark={mark} proposal={route.query.get("propuesta")} />;
   else if (route.path === "agenda" && route.param === "recordatorio" && route.sub) content = <GeneralReminder key={route.sub} id={route.sub} />;
   else if (route.path === "agenda") content = <Agenda />;
   else if (route.path === "compromisos") content = <Compromisos targetId={mark.startsWith("commitment-") ? mark.slice("commitment-".length) : null} />;

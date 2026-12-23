@@ -3,6 +3,7 @@ import { api } from "../api.js";
 import { Field, useAction } from "./ui.jsx";
 import { commitmentDue, dateTimeLabel, DIRECTION_CHIP, DIRECTION_LABELS, SOURCE_LABELS } from "../format.js";
 import { useCopilotContext, useCopilotRefresh } from "../copilot-hooks.js";
+import { DeliverForm, ThingPicker } from "./SharedThings.jsx";
 
 /** The WhatsApp speech bubble, in the colour of the chip it sits in. */
 export function WhatsAppIcon({ size = 11 }) {
@@ -20,6 +21,8 @@ const loadPeople = () => (peopleCache ||= api.people.list({}).catch(() => { peop
 export function CommitmentItem({ c, showPerson = true, onChange, notify, busy }) {
   const [run, working] = useAction(notify);
   const [moving, setMoving] = useState(false);
+  const [delivering, setDelivering] = useState(false);
+  const [withThing, setWithThing] = useState(false);
   const [day, setDay] = useState(c.due || "");
   const [direction, setDirection] = useState(c.direction);
   const [personId, setPersonId] = useState(c.person_id || "");
@@ -78,6 +81,12 @@ export function CommitmentItem({ c, showPerson = true, onChange, notify, busy })
               <button type="button" className="btn-link" onClick={() => setMoving(false)}>Cancelar</button>
             </form>
           )}
+          {open && (
+            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+              {c.person_name && <button type="button" className="btn-link" onClick={() => setDelivering((v) => !v)} aria-expanded={delivering}>{c.direction === "i_owe" ? "Entregar" : "Preguntar"}</button>}
+              <button type="button" className="btn-link" disabled={disabled} onClick={() => setWithThing(true)}>{c.direction === "i_owe" ? "Cumplido con una cosa" : "Me lo ha dado"}</button>
+            </div>
+          )}
         </div>
         </div>
         <div className="flex shrink-0 flex-wrap gap-x-3 gap-y-1 sm:justify-end">
@@ -92,6 +101,9 @@ export function CommitmentItem({ c, showPerson = true, onChange, notify, busy })
           <button type="button" className="btn-link" style={{ color: "var(--danger-ink)" }} disabled={disabled} onClick={remove}>Borrar</button>
         </div>
       </div>
+      {delivering && <DeliverForm c={c} notify={notify} onClose={() => setDelivering(false)} onDone={() => { setDelivering(false); onChange(); }} />}
+      {withThing && <ThingPicker title={c.direction === "i_owe" ? "Con qué lo has cumplido" : "Qué te ha dado"} onClose={() => setWithThing(false)}
+        onPick={async (t) => { setWithThing(false); if (await run(() => api.commitments.settle(c.id, { uri: t.uri, title: t.title || "", type: t.type || "" }), "Compromiso cumplido.")) onChange(); }} />}
     </li>
   );
 }
