@@ -39,7 +39,7 @@ function NewPersonForm({ onSubmit, onCancel, busy }) {
 function PersonCard({ person, waiting }) {
   const soon = daysUntilBirthday(person.birthday);
   return (
-    <a href={`#/personas/${person.id}`} className="card block no-underline" style={{ color: "inherit" }}>
+    <a href={`#/personas/${person.id}`} data-hoard-thing={`hoard://people/person/${person.id}`} data-hoard-type="contact" data-hoard-title={person.name} className="card block no-underline" style={{ color: "inherit" }}>
       <div className="flex items-start justify-between gap-2">
         {person.photo && <img src={photoUrl(person)} alt="" width="40" height="40" loading="lazy" className="h-10 w-10 shrink-0 rounded-full object-cover" />}
         <div className="min-w-0 flex-1">

@@ -3,7 +3,8 @@ import React, { useEffect, useRef, useState } from "react";
 export function Page({ title, description, actions, children, familyRef, familyTitle, titleAside }) {
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-6 sm:px-8 sm:py-9">
-      <header className="mb-6 flex flex-wrap items-start justify-between gap-3" data-ref={familyRef} data-hoard-title={familyTitle}>
+      <header className="mb-6 flex flex-wrap items-start justify-between gap-3" data-ref={familyRef} data-hoard-title={familyTitle}
+        data-hoard-thing={familyRef ? `hoard://people/${familyRef.replace("-", "/")}` : undefined} data-hoard-type={familyRef?.startsWith("person-") ? "contact" : undefined} data-hoard-drag={familyRef ? "off" : undefined}>
         <div className="min-w-0 wrap-anywhere">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="min-w-0 text-[26px] font-semibold leading-tight sm:text-[30px]">{title}</h1>

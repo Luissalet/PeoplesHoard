@@ -126,7 +126,7 @@ export default function Contextos() {
         {contexts === null ? <p className="help">Cargando…</p> : contexts.length ? (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="context-list">
             {contexts.map((c) => (
-              <a key={c.id} href={`#/contextos/${c.id}`} className="card block no-underline" style={{ color: "inherit" }}>
+              <a key={c.id} href={`#/contextos/${c.id}`} data-hoard-thing={`hoard://people/context/${c.id}`} data-hoard-title={c.name} className="card block no-underline" style={{ color: "inherit" }}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="truncate text-[15px] font-semibold">{c.name}</div>

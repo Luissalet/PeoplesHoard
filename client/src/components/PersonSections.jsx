@@ -157,7 +157,7 @@ export function RemindersSection({ person, reload, notify }) {
       {open.length > 0 && (
         <ul className="mb-3 divide-y" style={{ borderColor: "var(--line)" }}>
           {open.map((r) => (
-            <li key={r.id} data-ref={`reminder-${r.id}`} data-hoard-title={r.text} className="flex flex-wrap items-center gap-2 py-2 text-[13px]">
+            <li key={r.id} data-ref={`reminder-${r.id}`} data-hoard-thing={`hoard://people/reminder/${r.id}`} data-hoard-type="deadline" data-hoard-title={r.text} className="flex flex-wrap items-center gap-2 py-2 text-[13px]">
               <input type="checkbox" checked={false} onChange={() => toggle(r)} aria-label={`Marcar «${r.text}» como hecho`} />
               <span className="help num w-[80px] shrink-0">{dateLabel(r.due)}</span>
               <FamilyLinks as="span" className="min-w-0 flex-1 wrap-anywhere" text={r.text} off={!!person.archived} />
@@ -172,7 +172,7 @@ export function RemindersSection({ person, reload, notify }) {
           <summary className="help cursor-pointer">{done.length} completados</summary>
           <ul className="mt-2 divide-y" style={{ borderColor: "var(--line)" }}>
             {done.map((r) => (
-              <li key={r.id} data-ref={`reminder-${r.id}`} data-hoard-title={r.text} className="flex flex-wrap items-center gap-2 py-2 text-[13px]" style={{ opacity: 0.6 }}>
+              <li key={r.id} data-ref={`reminder-${r.id}`} data-hoard-thing={`hoard://people/reminder/${r.id}`} data-hoard-type="deadline" data-hoard-title={r.text} className="flex flex-wrap items-center gap-2 py-2 text-[13px]" style={{ opacity: 0.6 }}>
                 <input type="checkbox" checked onChange={() => toggle(r)} aria-label={`Marcar «${r.text}» como pendiente`} />
                 <span className="help num w-[80px] shrink-0">{dateLabel(r.due)}</span>
                 <FamilyLinks as="span" className="min-w-0 flex-1 wrap-anywhere line-through" text={r.text} off={!!person.archived} />
@@ -235,7 +235,7 @@ export function GiftsSection({ person, notify }) {
       {gifts === null ? <p className="help">Cargando…</p> : open.length ? (
         <ul className="mb-3 divide-y" style={{ borderColor: "var(--line)" }} data-testid="gift-list">
           {open.map((g) => (
-            <li key={g.id} className="flex flex-wrap items-center gap-2 py-2 text-[13px]" data-ref={`gift-${g.id}`} data-hoard-title={g.idea}>
+            <li key={g.id} className="flex flex-wrap items-center gap-2 py-2 text-[13px]" data-ref={`gift-${g.id}`} data-hoard-thing={`hoard://people/gift/${g.id}`} data-hoard-type="product" data-hoard-title={g.idea}>
               <span className="flex-1 min-w-[160px]">
                 {g.url ? <a href={g.url} target="_blank" rel="noreferrer noopener" className="btn-link">{g.idea}</a> : <FamilyLinks as="span" text={g.idea} off={!!person.archived} />}
                 {g.budget !== null && <span className="help"> · hasta {g.budget} €</span>}
@@ -254,7 +254,7 @@ export function GiftsSection({ person, notify }) {
           <summary className="help cursor-pointer">{closed.length} regaladas o descartadas</summary>
           <ul className="mt-2 divide-y" style={{ borderColor: "var(--line)" }}>
             {closed.map((g) => (
-              <li key={g.id} className="flex items-center gap-2 py-2 text-[13px]" style={{ opacity: 0.6 }} data-ref={`gift-${g.id}`} data-hoard-title={g.idea}>
+              <li key={g.id} className="flex items-center gap-2 py-2 text-[13px]" style={{ opacity: 0.6 }} data-ref={`gift-${g.id}`} data-hoard-thing={`hoard://people/gift/${g.id}`} data-hoard-type="product" data-hoard-title={g.idea}>
                 <span className="flex-1">{g.idea}</span>
                 <span className="chip">{g.status === "bought" ? "Regalada" : "Descartada"}</span>
                 <button type="button" className="btn-link shrink-0" onClick={() => setStatus(g, "idea", "Idea recuperada.")}>Recuperar</button>

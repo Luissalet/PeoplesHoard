@@ -50,7 +50,7 @@ function MilestoneRow({ item, today, busy, onUpdate, onSaveReminder }) {
     const end = form.end && Number.isFinite(offset) ? localDateTimeValue(Date.parse(form.end) + offset) : form.end;
     return { start, end };
   });
-  return <li className="space-y-1 py-3 text-[13px] wrap-anywhere" data-ref={`reminder-${item.id}`} data-hoard-title={item.caption}>
+  return <li className="space-y-1 py-3 text-[13px] wrap-anywhere" data-ref={`reminder-${item.id}`} data-hoard-thing={`hoard://people/reminder/${item.id}`} data-hoard-type="deadline" data-hoard-title={item.caption}>
     <div className="font-semibold">{item.caption}</div>
     <div className="help"><time dateTime={item.start}>{milestoneDate.format(new Date(item.start))}</time>
       {item.end && <> – <time dateTime={item.end}>{milestoneDate.format(new Date(item.end))}</time></>} · {milestoneStates[item.state]}
@@ -212,7 +212,7 @@ function DailyAgenda({ items, milestones, today, busy, onContact, onDefer, onRem
             const href = item.kind === "context-item" || item.kind === "commitment"
               ? `#/abrir/${item.kind}/${encodeURIComponent(item.id)}` : person;
             return (
-              <li key={`${item.kind}:${item.id}`} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13px]">
+              <li key={`${item.kind}:${item.id}`} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13px]" data-hoard-thing={["commitment", "context-item", "reminder"].includes(item.kind) ? `hoard://people/${item.kind}/${item.id}` : undefined} data-hoard-title={item.title}>
                 <div className="min-w-0 wrap-anywhere">
                   {item.kind === "reminder" ? <FamilyLinks as="span" className="font-semibold" text={item.title} />
                     : href ? <a href={href} className="btn-link font-semibold">{item.title}</a> : <span className="font-semibold">{item.title}</span>}
@@ -346,7 +346,7 @@ export default function Agenda() {
   const commitmentList = (items) => (
     <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
       {items.map((c) => (
-        <li key={c.id} className="flex items-start justify-between gap-2 py-2 text-[13px]" data-testid="agenda-commitment">
+        <li key={c.id} className="flex items-start justify-between gap-2 py-2 text-[13px]" data-testid="agenda-commitment" data-hoard-thing={`hoard://people/commitment/${c.id}`} data-hoard-type="task" data-hoard-title={c.text}>
           <div>
             <div>{c.text}</div>
             <div className="help">
@@ -388,7 +388,7 @@ export default function Agenda() {
         onUpdate={updateMilestone} onSaveReminder={saveReminder} />}
       {report.deferred_followups.length > 0 && <Section className="mb-4" title="Seguimientos aplazados">
         <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
-          {report.deferred_followups.map((item) => <li key={item.person_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13px]">
+          {report.deferred_followups.map((item) => <li key={item.person_id} data-hoard-thing={`hoard://people/person/${item.person_id}`} data-hoard-type="contact" data-hoard-title={item.name} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13px]">
             <div className="min-w-0 wrap-anywhere">
               <a href={`#/personas/${encodeURIComponent(item.person_id)}`} className="btn-link font-semibold">{item.name}</a>
               <div className="help">{dateLabel(item.due)}</div>
@@ -410,13 +410,13 @@ export default function Agenda() {
           {report.birthdays.length || dates.length ? (
             <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
               {report.birthdays.map((b) => (
-                <li key={b.person_id} className="py-2 text-[13px]">
+                <li key={b.person_id} data-hoard-thing={`hoard://people/person/${b.person_id}`} data-hoard-type="contact" data-hoard-title={b.name} className="py-2 text-[13px]">
                   <a href={`#/personas/${b.person_id}`} className="font-semibold" style={{ color: "var(--accent)" }}>{b.name}</a>
                   <div className="help">{dateLabel(b.date)} · {daysUntilLabel(b.days_until)}{b.turning_age != null ? ` · cumple ${b.turning_age}` : ""}</div>
                 </li>
               ))}
               {dates.map((d) => (
-                <li key={`${d.id}:${d.date}`} className="py-2 text-[13px]" data-testid="agenda-date">
+                <li key={`${d.id}:${d.date}`} data-hoard-title={`${d.name}: ${d.label}`} className="py-2 text-[13px]" data-testid="agenda-date">
                   <a href={`#/personas/${d.person_id}`} className="font-semibold" style={{ color: "var(--accent)" }}>{d.name}</a> · {d.label}
                   <div className="help">{dateLabel(d.date)} · {daysUntilLabel(d.days_until)}{d.years ? ` · ${d.years} ${d.years === 1 ? "año" : "años"}` : ""}</div>
                 </li>
@@ -429,7 +429,7 @@ export default function Agenda() {
           {report.reminders.length ? (
             <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
               {report.reminders.map((r) => (
-                <li key={r.id} className="flex flex-wrap items-start justify-between gap-2 py-2 text-[13px]">
+                <li key={r.id} data-hoard-thing={`hoard://people/reminder/${r.id}`} data-hoard-type="deadline" data-hoard-title={r.text} className="flex flex-wrap items-start justify-between gap-2 py-2 text-[13px]">
                   <div className="min-w-0 wrap-anywhere">
                     <FamilyLinks as="div" className="wrap-anywhere" text={r.text} />
                     {r.origin && <OriginLink source={r.origin} />}
@@ -450,7 +450,7 @@ export default function Agenda() {
           {report.neglected.length ? (
             <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
               {report.neglected.map((n) => (
-                <li key={n.person_id} className="flex items-start justify-between gap-2 py-2 text-[13px]">
+                <li key={n.person_id} data-hoard-thing={`hoard://people/person/${n.person_id}`} data-hoard-type="contact" data-hoard-title={n.name} className="flex items-start justify-between gap-2 py-2 text-[13px]">
                   <div>
                     <a href={`#/personas/${n.person_id}`} className="font-semibold" style={{ color: "var(--accent)" }}>{n.name}</a>
                     <div className="help">{daysAgoLabel(n.days_since_contact)} · cadencia {n.contact_every_days}d</div>
@@ -466,7 +466,7 @@ export default function Agenda() {
           {cooling.length ? (
             <ul className="divide-y" style={{ borderColor: "var(--line)" }}>
               {cooling.slice(0, 12).map((c) => (
-                <li key={c.person_id} className="flex items-start justify-between gap-2 py-2 text-[13px]" data-testid="agenda-cooling">
+                <li key={c.person_id} data-hoard-thing={`hoard://people/person/${c.person_id}`} data-hoard-type="contact" data-hoard-title={c.name} className="flex items-start justify-between gap-2 py-2 text-[13px]" data-testid="agenda-cooling">
                   <div>
                     <a href={`#/personas/${c.person_id}`} className="font-semibold" style={{ color: "var(--accent)" }}>{c.name}</a>
                     <div className="help">hace {sinceWords(c.days_since_contact)} que no habláis</div>

@@ -86,7 +86,7 @@ function GeneralReminder({ id }) {
     <Page title="Recordatorio" description={dateLabel(reminder.due)}
       actions={<a href="#/agenda" className="btn">Volver a la agenda</a>}>
       <ProposalsPanel uri={reminderUri(id)} found={proposals} onApplied={load} />
-      <section className="panel" data-ref={`reminder-${id}`} data-hoard-title={reminder.text}>
+      <section className="panel" data-ref={`reminder-${id}`} data-hoard-thing={`hoard://people/reminder/${id}`} data-hoard-type="deadline" data-hoard-title={reminder.text}>
         <FamilyLinks text={reminder.text} className="wrap-anywhere" />
         <label className="mt-3 flex items-center gap-2">
           <input type="checkbox" checked={reminder.done} disabled={busy} onChange={toggle} /> Hecho

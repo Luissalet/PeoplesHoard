@@ -97,7 +97,7 @@ export default function InteractionHistory({ visible }) {
       {exportError && <p role="alert" className="help mt-2">{exportError} Tus filtros se conservan; vuelve a pulsar Descargar historial.</p>}
     </div>}
     {result && !result.interactions.length && <p className="mt-3">No hay contactos registrados que coincidan con estos filtros.</p>}
-    {result?.interactions.length > 0 && <ol className="mt-4 divide-y" style={{ borderColor: "var(--line)" }}>{result.interactions.map((row) => <li key={row.id} className="min-w-0 py-4 first:pt-0">
+    {result?.interactions.length > 0 && <ol className="mt-4 divide-y" style={{ borderColor: "var(--line)" }}>{result.interactions.map((row) => <li key={row.id} className="min-w-0 py-4 first:pt-0" data-hoard-title={row.person_name}>
       <div className="flex flex-wrap items-baseline justify-between gap-2"><a className="font-semibold break-words" href={`#/personas/${row.person_id}`}>{row.person_name}</a><time className="help" dateTime={row.at}>{momentLabel(row.at)}</time></div>
       <p className="help mt-1">{channels[row.channel] || row.channel} · {sources[row.source] || row.source}{row.person_archived ? " · Persona archivada" : ""}</p>
       <FamilyLinks text={row.summary || "Sin resumen registrado."} off={!!row.person_archived} className="mt-2 whitespace-pre-wrap break-words" />
