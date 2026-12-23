@@ -164,8 +164,9 @@ export function PersonCommitments({ person, reload, notify, targetId }) {
   const closed = list.filter((c) => c.status !== "open");
   const owe = open.filter((c) => c.direction === "i_owe");
   const owed = open.filter((c) => c.direction === "owed_to_me");
+  // While a delivery is being written its column takes the whole card: the form does not fit in half of it.
   const group = (title, items) => (
-    <div>
+    <div className="md:has-[[data-testid=deliver-form]]:col-span-2">
       <h3 className="mb-1 text-[13px] font-semibold">{title} <span className="help num">{items.length}</span></h3>
       {items.length ? <ul className="divide-y" style={{ borderColor: "var(--line)" }}>{items.map((c) => <CommitmentItem key={c.id} c={c} showPerson={false} onChange={changed} notify={notify} />)}</ul> : <p className="help">Nada pendiente.</p>}
     </div>
