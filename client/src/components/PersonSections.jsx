@@ -41,6 +41,9 @@ export function FactsSection({ person, reload, notify }) {
   );
 }
 
+// A mail or a phone number is also the way to write or call.
+const REACH = { email: (value) => `mailto:${value}`, phone: (value) => `tel:${value.replace(/\s/g, "")}` };
+
 export function AliasesSection({ person, reload, notify }) {
   const [form, setForm] = useState({ kind: "whatsapp", value: "" });
   const [run, busy] = useAction(notify);
@@ -58,7 +61,9 @@ export function AliasesSection({ person, reload, notify }) {
         <ul className="mb-3 divide-y" style={{ borderColor: "var(--line)" }}>
           {person.aliases.map((a) => (
             <li key={a.id} className="flex items-center justify-between gap-2 py-2 text-[13px]" data-ref={`alias-${a.id}`}>
-              <div><span className="chip">{ALIAS_KINDS[a.kind] || a.kind}</span> <span className="ml-1">{a.value}</span></div>
+              <div><span className="chip">{ALIAS_KINDS[a.kind] || a.kind}</span> {REACH[a.kind]
+                ? <a className="btn-link ml-1" href={REACH[a.kind](a.value)} title={a.kind === "email" ? "Escribir un correo" : "Llamar"}>{a.value}</a>
+                : <span className="ml-1">{a.value}</span>}</div>
               <button type="button" className="btn-link shrink-0" style={{ color: "var(--danger-ink)" }} onClick={() => remove(a.id)}>Borrar</button>
             </li>
           ))}
