@@ -95,7 +95,8 @@ test("commitments with a day are deadlines in both directions; overdue ones show
 });
 
 test("a window with nothing in it is an empty list, and bad dates fall back to the default window", async () => {
-  assert.deepEqual(agendaItems("2020-01-01", "2020-01-02"), []);
+  const quiet = `2020-${addDays(T, 200).slice(5)}`;   // a day far from the three birthdays, whatever today is
+  assert.deepEqual(agendaItems(quiet, quiet), []);
   const r = await ask("?from=nonsense&to=");
   assert.equal(r.status, 200);
   assert.equal(r.body.ok, true);

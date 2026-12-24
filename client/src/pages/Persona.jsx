@@ -262,7 +262,7 @@ export default function Persona({ id, mark, proposal }) {
           {person.birthday && <span className="chip" data-ref={`birthday-${person.id}`} data-hoard-title={`Cumpleaños de ${person.name}`}>🎂 {birthdayLabel(person.birthday)}</span>}
           {person.location && <span className="help">{person.location}</span>}
           {person.archived && <span className="chip chip-warn">Archivada</span>}
-          <span className="help">· Último contacto {daysAgoLabel(person.days_since_contact)}</span>
+          <span className="help">{person.days_since_contact === null || person.days_since_contact === undefined ? "Sin contacto registrado" : `Último contacto ${daysAgoLabel(person.days_since_contact)}`}</span>
         </div>
       )}
       {merging && <MergePanel person={person} onDone={() => { setMerging(false); load(); }} notify={notify} />}
